@@ -60,11 +60,13 @@ RECOVERY_DELAYS_SECONDS: tuple[float, ...] = (15.0, 45.0, 90.0)
 
 #: Failure reasons that must NOT be retried in place: quota walls and billing
 #: blocks need the dispatcher's cooldown/breaker accounting, not another call.
-#: Aligned with the exit side of main's ``cli._TRANSIENT_PROVIDER_REASONS``
-#: (which also releases ``timeout`` / ``overloaded`` / ``server_error`` runs as
-#: neutral 75s AFTER in-place recovery has been exhausted). The two sets answer
-#: different questions: this one says who may re-enter the model here; main's
-#: says how the process exit is booked.
+#: ``billing`` is here because no in-place turn outlasts a permanent 402, and
+#: the dispatcher's breaker owns it (D-944.1) — the exit side no longer books it
+#: neutral, so this set is NOT aligned with ``cli._TRANSIENT_PROVIDER_REASONS``.
+#: ``timeout`` / ``overloaded`` / ``server_error`` are released as neutral 75s by
+#: the exit side AFTER in-place recovery has been exhausted: the two sets answer
+#: different questions — this one says who may re-enter the model here, the exit
+#: side says how the process exit is booked.
 _NON_RECOVERABLE_REASONS = frozenset({
     FailoverReason.rate_limit.value,
     FailoverReason.billing.value,

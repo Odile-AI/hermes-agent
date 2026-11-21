@@ -45,12 +45,20 @@ def _run_non_quiet(monkeypatch, turn_result):
 
 
 @pytest.mark.parametrize(
-    "reason", ["rate_limit", "upstream_rate_limit", "billing", "overloaded", "server_error", "timeout"]
+    "reason", ["rate_limit", "upstream_rate_limit", "overloaded", "server_error", "timeout"]
 )
 def test_dispatcher_spawned_worker_signals_a_provider_outage_not_a_protocol_violation(monkeypatch, reason):
     monkeypatch.setenv("HERMES_KANBAN_TASK", "t_abc123")
     code = _run_non_quiet(monkeypatch, {"failed": True, "failure_reason": reason})
     assert code == KANBAN_RATE_LIMIT_EXIT_CODE
+
+
+def test_dispatcher_spawned_worker_counts_a_billing_wall(monkeypatch):
+    """A billing exhaustion is permanent (D-944.1), so it is not booked as a neutral wall:
+    the worker exits the ordinary failure code and the dispatcher counts it. Asserted by
+    name, not by fall-through, so a reason accidentally rejoining the transient set is red."""
+    monkeypatch.setenv("HERMES_KANBAN_TASK", "t_abc123")
+    assert _run_non_quiet(monkeypatch, {"failed": True, "failure_reason": "billing"}) == 1
 
 
 @pytest.mark.parametrize(

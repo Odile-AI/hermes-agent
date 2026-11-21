@@ -197,11 +197,13 @@ the non-quiet path: `0` the turn completed; `1` it failed, stopped partway
 (`partial`), hit the iteration budget, or never ran (credentials / agent init
 failed); `130` it was interrupted. A Kanban dispatcher-spawned worker
 (`HERMES_KANBAN_TASK` set) whose turn failed only because the provider was
-rate-limited, overloaded, returning 5xx, timing out, or the account hit a
-billing/quota wall, exits
+rate-limited, overloaded, returning 5xx, or timing out exits
 `75` (`EX_TEMPFAIL`) so the dispatcher requeues the task without counting a
-failure. With `--format stream-json` the terminal `result` record carries the
-same `exit_code`.
+failure. A **billing exhaustion** is not a wall a retry outlasts: it exits `1`
+and is counted against the dispatcher's failure budget
+(`kanban.failure_limit`), so an account with no credit parks the task instead of
+respawning it forever. With `--format stream-json` the terminal `result` record
+carries the same `exit_code`.
 
 #### Delegation in finite chat runs
 

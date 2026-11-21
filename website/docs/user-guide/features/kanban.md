@@ -575,9 +575,11 @@ is part of the worker
 protocol. If the worker process exits with status 0 while the task is still
 `running`, the dispatcher treats that as a protocol violation and emits a
 `protocol_violation` event. A dispatcher-spawned worker whose turn failed
-therefore exits non-zero: `1` for an ordinary failure, `75`
+therefore exits non-zero: `1` for an ordinary failure — including a **billing
+exhaustion**, which is counted against `kanban.failure_limit` so an account
+with no credit parks the task instead of respawning it forever — `75`
 (`EX_TEMPFAIL`) when the provider was rate-limited, overloaded, returning
-5xx or timing out, or the account hit a billing/quota wall — the dispatcher records that run as `rate_limited` and
+5xx or timing out — the dispatcher records that run as `rate_limited` and
 requeues the task without counting a failure, so a quota window is never
 booked as a protocol violation — and `78` (`EX_CONFIG`) when the provider
 rejected something a retry cannot fix: the profile's credential (401/403,

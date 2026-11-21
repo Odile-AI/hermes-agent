@@ -666,7 +666,7 @@ def _goal_cases():
         pytest.param("recovery-denied", {"expires": 1}, _failed, neutral, 1),
         pytest.param("lease-expired-during-backoff", {"expires": 1_600, "clock": (1_000, 1_700)},
                      _failed, neutral, 1),
-        pytest.param("quota-wall-billing", {}, lambda: _failed(reason="billing"), neutral, 1),
+        pytest.param("billing-wall-counted", {}, lambda: _failed(reason="billing"), 1, 1),
         pytest.param("quota-wall-upstream", {}, lambda: _failed(reason="upstream_rate_limit"),
                      neutral, 1),
         pytest.param("interrupt", {}, _interrupted, 130, 1),
