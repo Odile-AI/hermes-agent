@@ -301,11 +301,12 @@ def _run_quiet_single_query(cli, effective_query, emitter=None):
         print(response)
 
     # ONE exit-code decision point for this driver, shared with the non-quiet one-shot
-    # path via _single_query_exit_code: a quota/billing wall keeps the EX_TEMPFAIL
-    # sentinel so the dispatcher releases the task without counting a failure, and any
-    # other unfinished worker turn exits non-zero instead of ending as a silent rc=0
-    # that reads as a protocol violation. Computed BEFORE goal continuation — the
-    # post-recovery disposition must be authoritative for the rest of the driver.
+    # path via _single_query_exit_code: a throttle/outage wall keeps the EX_TEMPFAIL
+    # sentinel so the dispatcher releases the task without counting a failure, a billing
+    # exhaustion exits 1 and is counted (D-944.1), and any other unfinished worker turn
+    # exits non-zero instead of ending as a silent rc=0 that reads as a protocol
+    # violation. Computed BEFORE goal continuation — the post-recovery disposition must
+    # be authoritative for the rest of the driver.
     _exit_code = _single_query_exit_code(result)
 
     # Kanban goal_mode: keep working in THIS session until a judge agrees the card is
