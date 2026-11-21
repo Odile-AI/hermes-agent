@@ -16,9 +16,10 @@ is booked honestly instead of masquerading as a clean exit.
 Retry authority is POSITIVE and TYPED — never inferred from an outcome shape:
 
 * only a ``failed`` turn whose classifier marked the failure ``retryable`` is
-  eligible, and quota/billing walls are left to the dispatcher's
-  cooldown/breaker accounting (``KANBAN_RATE_LIMIT_EXIT_CODE``, see
-  ``hermes_cli/cli_single_query.py::_single_query_exit_code``);
+  eligible, and quota/billing walls are left to the dispatcher — a 429 wall is
+  requeued on the cooldown (``KANBAN_RATE_LIMIT_EXIT_CODE``), a billing wall
+  exits 1 and is counted by the breaker (D-944.1) — see
+  ``hermes_cli/cli_single_query.py::_single_query_exit_code``;
 * ``interrupted=True`` is never retried (the interrupt was persisted and
   cleared by ``agent/turn_recovery.py::abort_turn_on_interrupt`` — re-entering
   the model would resurrect explicitly cancelled work);
