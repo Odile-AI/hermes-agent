@@ -159,10 +159,36 @@ def main():
                     receipt.update(task_status=task.status, failures=task.consecutive_failures, run_outcome=run['outcome'],
                         run_metadata=kb._json_dict(run['metadata']), rate_limited=swept.rate_limited,
                         cooldown=dispatch.check_respawn_guard(conn, tid))
-                    if peer.mode in {'rate_limit', 'billing'}:
+                    if peer.mode == 'rate_limit':
                         assert task.status == 'ready' and task.consecutive_failures == 0 and run['outcome'] == 'rate_limited', receipt
                         assert receipt['client_exit'] == ('rate_limited', kb.KANBAN_RATE_LIMIT_EXIT_CODE), receipt
                         assert receipt['cooldown'] == 'rate_limit_cooldown', receipt
+                    elif peer.mode == 'billing':
+                        # D-944: this mode serves a *permanent* wall as HTTP 429 with type/code
+                        # ``insufficient_quota``. The classifier's ``billing`` verdict — not the 429
+                        # status — is what the dispatcher books: exit 1, counted, no quota cooldown.
+                        assert task.status == 'ready' and task.consecutive_failures == 1 and run['outcome'] == 'crashed', receipt
+                        assert receipt['client_exit'] == ('nonzero_exit', 1), receipt
+                        assert receipt['rate_limited'] == [] and receipt['cooldown'] is None, receipt
+                        assert 'Insufficient quota' in (task.last_failure_error or ''), receipt
+                        # A second death on the same wall parks the card instead of re-queueing it.
+                        launched = dispatch.dispatch_once(conn, board='owned', max_spawn=1)
+                        assert [s[0] for s in launched.spawned] == [tid], launched
+                        assert peer.blocked.wait(55), 'model never reached'
+                        again = kb.get_task(conn, tid)
+                        assert again.worker_pid, again
+                        wait_for(lambda: not kb._pid_alive(again.worker_pid))
+                        wait_for(lambda: not kb._pid_alive(clients[-1].pid))
+                        dispatch.reap_worker_zombies()
+                        receipt['second_client_exit'] = dispatch._classify_worker_exit(clients[-1].pid)
+                        dispatch._recent_worker_exits.clear()
+                        dispatch.dispatch_once(conn, board='owned', max_spawn=0)
+                        task = kb.get_task(conn, tid)
+                        receipt.update(second_status=task.status, second_failures=task.consecutive_failures,
+                            last_failure_error=task.last_failure_error)
+                        assert receipt['second_client_exit'] == ('nonzero_exit', 1), receipt
+                        assert task.status == 'blocked' and task.consecutive_failures == 2, receipt
+                        assert 'Insufficient quota' in (task.last_failure_error or ''), receipt
                     elif peer.mode == 'crash':
                         # Killing the spawned worker ends the attempt: one crash, re-queued, as before the owner.
                         assert task.status == 'ready' and task.consecutive_failures == 1 and run['outcome'] == 'crashed', receipt
