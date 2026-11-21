@@ -306,7 +306,8 @@ def _resolve_claim_ttl_seconds(ttl_seconds: Optional[int] = None) -> int:
 DEFAULT_CRASH_GRACE_SECONDS = 30
 
 # Worker exit "provider rate-limited": released WITHOUT counting a failure (the
-# breaker must never trip on a throttle). 75 == BSD EX_TEMPFAIL.
+# breaker must never trip on a throttle). 75 == BSD EX_TEMPFAIL. A billing wall
+# is NOT a throttle: it exits 1 and is counted (D-944.1).
 KANBAN_RATE_LIMIT_EXIT_CODE = 75
 
 # Worker exit "provider rejected the configuration": credential revoked (401/403), model gone
@@ -3349,7 +3350,9 @@ def request_review(
                    SET status        = 'review',
                        claim_lock    = NULL,
                        claim_expires = NULL,
-                       worker_pid    = NULL
+                       worker_pid    = NULL,
+                       last_failure_error = NULL,
+                       consecutive_failures = 0
                 """ + assignee_sql + """
                  WHERE id = ?
                    AND status IN ('running', 'ready')
@@ -3441,8 +3444,11 @@ def request_changes(
         reviewer = _canonical_assignee(_nonblank_str(task_row["assignee"]))
 
         new_status = _landing_status_after_parents(conn, task_id)
-        # consecutive_failures deliberately PRESERVED: a review transition is
-        # not evidence the pathology cleared; only complete_task resets it.
+        # ``consecutive_failures`` deliberately PRESERVED: the same implementer continues,
+        # so a review transition is not evidence the pathology cleared; only complete_task
+        # resets the count. ``last_failure_error`` is the diagnosis of the LATEST run, and
+        # that run was the reviewer's successful handoff — clearing it keeps the respawn
+        # guard from parking the returned card on an older quota sentence (D-944.2).
         cur = conn.execute(
             """
             UPDATE tasks
@@ -3450,7 +3456,8 @@ def request_changes(
                    assignee = COALESCE(?, assignee),
                    claim_lock = NULL,
                    claim_expires = NULL,
-                   worker_pid = NULL, worker_started_at = NULL
+                   worker_pid = NULL, worker_started_at = NULL,
+                   last_failure_error = NULL
              WHERE id = ? AND status = 'running' AND current_run_id = ?
             """,
             (new_status, implementer, task_id, int(current_run_id)),

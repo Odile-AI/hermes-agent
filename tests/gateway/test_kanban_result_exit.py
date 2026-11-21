@@ -38,7 +38,10 @@ def _bound_claim(tmp_path, monkeypatch):
         ({"interrupted": True}, 130),
         (None, 1),
         *[({"failed": True, "failure_reason": reason}, kb.KANBAN_RATE_LIMIT_EXIT_CODE)
-          for reason in ("rate_limit", "upstream_rate_limit", "billing", "overloaded", "server_error", "timeout")],
+          for reason in ("rate_limit", "upstream_rate_limit", "overloaded", "server_error", "timeout")],
+        # A billing wall is permanent (D-944.1): it exits the ordinary failure code, so the
+        # dispatcher counts it — asserted by name, not by fall-through.
+        ({"failed": True, "failure_reason": "billing"}, 1),
         *[({"failed": True, "failure_reason": reason}, kb.KANBAN_TERMINAL_PROVIDER_EXIT_CODE)
           for reason in ("auth", "auth_permanent", "model_not_found", "ssl_cert_verification", "upstream_blocked")],
     ],

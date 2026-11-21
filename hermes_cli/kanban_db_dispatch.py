@@ -1617,10 +1617,19 @@ def check_respawn_guard(
     # 2. Quota / auth blocker: retrying immediately will not help.  A plain
     # crash is different: its persisted error includes the worker's last
     # captured output, which is context rather than a diagnosis and may contain
-    # benign commands such as ``claude auth status`` (#117097).
+    # benign commands such as ``claude auth status`` (#117097).  A run that
+    # ended in a successful handoff is different for the same reason one step
+    # further: the stamp describes an OLDER run, so trusting it parks a healthy
+    # card on a wall that already lifted (the 2026-11-20 nine-card stall,
+    # D-944.2). The reader applies its own freshness rule so a writer that
+    # forgets to clear the stamp cannot recreate it.
     err = _kb._lossy_text(row["last_failure_error"])
     latest_outcome = latest_run["outcome"] if latest_run is not None else None
-    if err and latest_outcome != "crashed" and _RESPAWN_BLOCKER_RE.search(err):
+    if (
+        err
+        and latest_outcome not in ("crashed", "completed", "review_requested", "changes_requested")
+        and _RESPAWN_BLOCKER_RE.search(err)
+    ):
         return "blocker_auth"
 
     # Review-lane spawns stop here: a recent completed run and a fresh PR URL
