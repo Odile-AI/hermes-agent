@@ -169,8 +169,24 @@ def probe(tmp_path):
             for name, reason in [('tampered', 'storage_unavailable'), ('missing', 'storage_unavailable'), ('corrupt', 'storage_unavailable')]:
                 rejected = await rpc(ws, 'session.resume', session_id=sessions[name])
                 assert rejected['error']['message'] == reason, rejected
-            unknown = await rpc(ws, 'session.resume', session_id=sessions['unknown'])
-            assert any(r['status'] == 'unknown' for r in unknown['result']['pending']), unknown
+            stranded = await rpc(ws, 'session.resume', session_id=sessions['unknown'])
+            assert 'result' in stranded, stranded
+            # The hard cut left `started` unknown; this boot settled it interrupted (never replayed)
+            # and the follower queued behind it ran. The session then accepts a NEW prompt: the DoD's
+            # wedge was a resumed submit admitted and never answered.
+            assert stranded['result']['pending'] == [], stranded['result']
+            history = stranded['result']['messages']
+            assert any(m.get('display_kind') == 'failed_turn' for m in history), history
+            assert any(m['role'] == 'assistant' and m.get('content') == 'RECOVERY_ACK_NEVER_REPLAY'
+                       for m in history), history
+            accepted = await rpc(ws, 'prompt.submit', session_id=sessions['unknown'], input_id='after-restart',
+                                 text='AFTER_RESTART')
+            assert accepted['result']['status'] in ('queued', 'terminal'), accepted
+            await async_wait_until(lambda: rows().get('after-restart') == 'terminal', timeout=35, interval=.05,
+                                   what='the post-restart prompt terminal')
+            answered = await rpc(ws, 'session.resume', session_id=sessions['unknown'])
+            assert any(m['role'] == 'assistant' and m.get('content') == 'RECOVERY_ACK_AFTER_RESTART'
+                       for m in answered['result']['messages']), answered
     try:
         with daemon(root, home, env, barrier=True) as (proc, desc):
             pids.append(proc.pid); epochs.append(desc['authority_epoch'])
@@ -190,18 +206,24 @@ def probe(tmp_path):
         with daemon(root, home, env, barrier=False) as (proc, desc):
             pids.append(proc.pid); epochs.append(desc['authority_epoch'])
             asyncio.run(second(desc))
-            assert rows() == {'warm': 'terminal', 'started': 'unknown', 'follower': 'queued', 'tampered': 'queued', 'missing': 'queued', 'corrupt': 'queued', 'safe': 'terminal'}, rows()
+            assert rows() == {'warm': 'terminal', 'started': 'terminal', 'follower': 'terminal',
+                              'tampered': 'queued', 'missing': 'queued', 'corrupt': 'queued',
+                              'safe': 'terminal', 'after-restart': 'terminal'}, rows()
         with daemon(root, home, env, barrier=False) as (proc, desc):
             pids.append(proc.pid); epochs.append(desc['authority_epoch'])
             asyncio.run(second(desc))
         texts = [next((m.get('content') for m in reversed(r['messages']) if m['role'] == 'user'), '') for r in peer.requests]
         assert texts.count('BLOCK_STARTED') == 1 and texts.count('RECOVER_QUEUED') == 1, texts
-        assert not any(t in texts for t in ('NEVER_REPLAY', 'TAMPERED_QUEUE', 'MISSING_QUEUE', 'CORRUPT_QUEUE')), texts
+        # The lost head's follower and the post-restart prompt each reached the model once: the
+        # settlement never replayed the lost turn, and the retry of `after-restart` replayed its
+        # terminal receipt instead of re-running it.
+        assert texts.count('NEVER_REPLAY') == 1 and texts.count('AFTER_RESTART') == 1, texts
+        assert not any(t in texts for t in ('TAMPERED_QUEUE', 'MISSING_QUEUE', 'CORRUPT_QUEUE')), texts
         recovered = next(r for r in peer.requests if any(m.get('content') == 'RECOVER_QUEUED' for m in r['messages']))
         assert recovered['model'] == 'frozen-safe' and not recovered.get('tools'), recovered
         assert epochs[1] > epochs[0] and pids[0] != pids[1]
         return {'pids': pids, 'epochs': epochs, 'sessions': sessions, 'inference_texts': texts,
-                'queued_recovered': True, 'unknown_paused': True, 'tampered_missing_corrupt_refused': True,
+                'queued_recovered': True, 'stranded_settled': True, 'tampered_missing_corrupt_refused': True,
                 'history_retained': True, 'frozen_model_toolsets': True}
     finally:
         peer.release.set()

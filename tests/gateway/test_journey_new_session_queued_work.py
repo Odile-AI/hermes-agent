@@ -8,8 +8,8 @@ change 3): `/new` rebinds only the invoking view; A keeps its FIFO. Asserted:
   reaches B's transcript or B's model requests;
 - A's followers stay queued on A, visible in A's snapshot (not B's), and drain on A in order, once;
 - another viewer still attached to A stays on A and sees A's completions;
-- ``restart``: the owner crashes after `/new`; A's in-flight turn is unknown and holds only A's
-  followers (B keeps working); discarding it releases them on A, exactly once.
+- ``restart``: the owner crashes after ``/new``; the next boot settles A's in-flight turn interrupted
+  (never replayed) and A's followers drain on A, exactly once, while B keeps working.
 """
 import asyncio
 from contextlib import closing
@@ -114,18 +114,15 @@ def test_new_session_never_absorbs_or_drops_earlier_queued_work(tmp_path, restar
         a, b = ids['a'], ids['b']
         async with websocket(home, desc) as ws, GatewayClient(ws) as client:
             a_snapshot = await client.rpc('session.resume', session_id=a)
-            lost = [r for r in a_snapshot['pending'] if r['status'] == 'unknown']
-            assert [r['input_id'] for r in lost] == ['A_HEAD'], a_snapshot['pending']
-            assert [r['input_id'] for r in a_snapshot['pending'] if r['status'] == 'queued'] == list(A_FOLLOWERS)
-            # A's unknown head pauses only A: B takes and finishes new work meanwhile.
+            # The hard cut left A_HEAD unknown; this boot settled it interrupted, never replayed, and
+            # A's followers drain on A on their own (they were never sent to any transcript yet).
+            assert not [r for r in a_snapshot['pending'] if r['status'] == 'unknown'], a_snapshot['pending']
+            # A's settled head is A's own business: B takes and finishes new work meanwhile.
             await client.rpc('session.resume', session_id=b)
             await client.rpc('prompt.submit', session_id=b, input_id='B_AFTER_RESTART', text='B_AFTER_RESTART')
             await until(lambda: admissions()['B_AFTER_RESTART']['status'] == 'terminal')
-            assert all(admissions()[n]['status'] == 'queued' for n in A_FOLLOWERS)
-            assert not any(n in sent for sent in requests() for n in A_FOLLOWERS)
-            await client.rpc('prompt.resolve_unknown', session_id=a, admission_id=lost[0]['admission_id'],
-                             execution_generation=lost[0]['execution_generation'])
-            await until(lambda: all(r['status'] == 'terminal' for r in admissions().values()))
+            await until(lambda: all(admissions()[n]['status'] == 'terminal' for n in ('A_HEAD', *A_FOLLOWERS)))
+            assert admissions()['A_HEAD']['outcome'] == 'interrupted', admissions()['A_HEAD']
 
     try:
         with daemon(root, home, env, barrier=False) as (owner, desc):
