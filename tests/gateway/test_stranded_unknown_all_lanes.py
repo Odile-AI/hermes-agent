@@ -7,6 +7,16 @@ wedge (admitted-and-never-answered until a person sent ``/discard`` or called
 all three lanes settle the dead life's ``unknown`` row ``interrupted`` at the boot, never replayed;
 the lane decides only the transcript copy.
 
+Card ``t_95bef07b`` pins the copy's tail-shape matrix, one case per branch. The lane copy is
+suppressed only when the turn's OWN reply is the durable tail — the newest ``user`` row decodes to
+the admission's own input text and a finished assistant reply follows it — so:
+
+* a tail parked on a tool (an assistant ``tool_calls`` row with its preamble and no result) KEEPS
+  the copy: nothing was answered, and the row merely looks like an assistant row;
+* a turn that persisted no row of its own over an EARLIER turn's question and answer KEEPS the
+  copy: that answer is not this turn's, and on the API lane nothing else would record the lost
+  prompt.
+
 Real ``SessionStore`` SQLite, real owner epochs and a cold second store: no store monkeypatching.
 """
 import pytest
@@ -23,6 +33,33 @@ LOST_HEAD = {'role': 'user', 'content': 'HEAD'}
 #: Card ``t_02482c0f``'s shape: the dead life persisted the model's own answer; only its terminal
 #: commit was lost, so the boot's crash-left-reply recovery delivers that answer once.
 LOST_REPLY = {'role': 'assistant', 'content': 'ACK_HEAD'}
+
+#: Card ``t_95bef07b``'s first shape: a turn lost while parked on a tool (an approval or clarify
+#: prompt). The assistant row carries the model's preamble AND the call, and no ``tool`` result
+#: follows it. Nothing was answered, so the lane's copy must stay.
+TOOL_PARKED_TAIL = {
+    'role': 'assistant',
+    'content': 'Let me check that.',
+    'tool_calls': [{'id': 'call-1', 'type': 'function',
+                    'function': {'name': 'terminal', 'arguments': '{"command": "sleep 240"}'}}],
+}
+
+#: Card ``t_95bef07b``'s second shape: the dead life persisted NO row of its own — the window
+#: between the claim commit and the turn-start user-row stamp — over a conversation whose tail is
+#: an EARLIER turn's question and answer. The reply in the record is not this turn's.
+EARLIER_QUESTION = {'role': 'user', 'content': 'EARLIER_QUESTION'}
+EARLIER_ANSWER = {'role': 'assistant', 'content': 'EARLIER_ANSWER'}
+
+#: A turn that ran a long tool loop before answering: twelve call/result pairs put the turn's own
+#: ``user`` row more than one page of the tail read behind its reply, so the input match must page
+#: back instead of reading a fixed window (card ``t_95bef07b``).
+LONG_TOOL_LOOP = tuple(
+    row for index in range(12) for row in (
+        {'role': 'assistant', 'content': f'step {index}',
+         'tool_calls': [{'id': f'call-{index}', 'type': 'function',
+                         'function': {'name': 'terminal', 'arguments': '{"command": "true"}'}}]},
+        {'role': 'tool', 'tool_call_id': f'call-{index}', 'tool_name': 'terminal', 'content': 'ok'},
+    ))
 
 
 def _runner(store, executed):
@@ -170,3 +207,104 @@ async def test_a_settled_turn_whose_reply_was_persisted_ends_at_the_reply(
         assert executed == []
     finally:
         later_store.close_all_db_handles()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'source,principal,sid,notice_fragment',
+    [('telegram', 'messaging:["telegram","lane"]', 'chat', 'previous message'),
+     ('api_server', 'api', 'api-session', 'api run')],
+    ids=['messaging', 'api'])
+async def test_a_tail_parked_on_a_tool_keeps_the_lane_notice(
+        tmp_path, monkeypatch, source, principal, sid, notice_fragment):
+    """Card ``t_95bef07b``: the lost turn got as far as an assistant ``tool_calls`` row (an approval
+    or clarify park) and no result followed it. Nothing was answered, so the lane's copy stays —
+    only the row SHAPE says "assistant", and a rule that read that as a delivered reply would
+    silently suppress the notice for every turn lost on such a park."""
+    from gateway.session_stranded_unknown import settle_stranded_turns
+    executed = []
+    store, authority, head_id, _follower_id = await _stranded(
+        tmp_path, monkeypatch, executed, source=source, principal=principal, sid=sid,
+        tail=(LOST_HEAD, TOOL_PARKED_TAIL))
+    try:
+        db = authority.persistence
+        assert _statuses(db, sid)[head_id] == ('terminal', 'interrupted')
+        assert db.admissions.get(admission_id=head_id).owner_epoch < authority.epoch
+        notices = _boundaries(db, sid)
+        assert len(notices) == 1, notices
+        assert notice_fragment in notices[0]['content'].lower(), notices
+        assert executed == []
+        # Idempotent: a second pass settles nothing and writes no second boundary.
+        assert settle_stranded_turns(db, authority.epoch) == 0
+        assert len(_boundaries(db, sid)) == 1
+    finally:
+        store.close_all_db_handles()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'source,principal,sid,notice_fragment',
+    [('telegram', 'messaging:["telegram","lane"]', 'chat', 'previous message'),
+     ('api_server', 'api', 'api-session', 'api run')],
+    ids=['messaging', 'api'])
+async def test_a_turn_that_persisted_no_row_of_its_own_keeps_the_lane_notice(
+        tmp_path, monkeypatch, source, principal, sid, notice_fragment):
+    """Card ``t_95bef07b``: the dead life persisted NO row of its own (the window between the claim
+    commit and the turn-start user-row stamp) over a conversation whose tail is an EARLIER turn's
+    question and answer. The reply in the record answers the earlier question, not the lost input,
+    so the lane's copy stays: an API run has no synthetic resume, and its record would otherwise
+    hold no trace of the prompt that was lost."""
+    from gateway.session_stranded_unknown import settle_stranded_turns
+    executed = []
+    store, authority, head_id, _follower_id = await _stranded(
+        tmp_path, monkeypatch, executed, source=source, principal=principal, sid=sid,
+        tail=(EARLIER_QUESTION, EARLIER_ANSWER))
+    try:
+        db = authority.persistence
+        assert _statuses(db, sid)[head_id] == ('terminal', 'interrupted')
+        assert db.admissions.get(admission_id=head_id).owner_epoch < authority.epoch
+        # The earlier turn's own rows survive untouched; the boundary closes the lost turn after them.
+        rows = transcript_rows(db, sid)
+        assert [(row['role'], row['content']) for row in rows[:-1]] == [
+            ('user', 'EARLIER_QUESTION'), ('assistant', 'EARLIER_ANSWER')], rows
+        notices = _boundaries(db, sid)
+        assert len(notices) == 1, notices
+        assert notices[0]['id'] == rows[-1]['id'], rows
+        assert notice_fragment in notices[0]['content'].lower(), notices
+        assert executed == []
+        # Idempotent: a second pass settles nothing and writes no second boundary.
+        assert settle_stranded_turns(db, authority.epoch) == 0
+        assert len(_boundaries(db, sid)) == 1
+    finally:
+        store.close_all_db_handles()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    'source,principal,sid',
+    [('telegram', 'messaging:["telegram","lane"]', 'chat'),
+     ('api_server', 'api', 'api-session')],
+    ids=['messaging', 'api'])
+async def test_a_turn_that_answered_after_a_long_tool_loop_ends_at_its_own_reply(
+        tmp_path, monkeypatch, source, principal, sid):
+    """Card ``t_95bef07b``: the turn's own input row sits many rows behind its reply, so the match
+    pages back to it and the notice is still suppressed — the delivered reply closes the record. A
+    fixed one-page window would read "no input of its own" here and put the notice back under an
+    answer the boot had just delivered."""
+    from gateway.session_stranded_unknown import settle_stranded_turns
+    executed = []
+    store, authority, head_id, _follower_id = await _stranded(
+        tmp_path, monkeypatch, executed, source=source, principal=principal, sid=sid,
+        tail=(LOST_HEAD, *LONG_TOOL_LOOP, LOST_REPLY))
+    try:
+        db = authority.persistence
+        assert _statuses(db, sid)[head_id] == ('terminal', 'interrupted')
+        rows = transcript_rows(db, sid)
+        assert (rows[-1]['role'], rows[-1]['content']) == ('assistant', 'ACK_HEAD'), rows[-1]
+        assert _boundaries(db, sid) == []
+        assert executed == []
+        # Idempotent: a second pass settles nothing and writes nothing.
+        assert settle_stranded_turns(db, authority.epoch) == 0
+        assert _boundaries(db, sid) == []
+    finally:
+        store.close_all_db_handles()
