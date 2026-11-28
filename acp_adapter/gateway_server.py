@@ -756,7 +756,8 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
             # A retry of an un-acked submit whose turn already settled: report that turn once.
             await self._settled_receipt(client, held_id, session_id, receipt)
         elif receipt.get("status") == "unknown":
-            # A retry of an un-acked submit the owner lost in a restart: never a second turn.
+            # A retry of an un-acked submit fenced `unknown` inside the live owner (a lost worker
+            # with the gateway still up; a boot settles its own rows terminal): never a second turn.
             self._admissions.pop(session_id, None)
             raise GatewayClientError(self._unknown_recovery(session_id, admission_id))
         return admission_id
