@@ -28,6 +28,14 @@ pytestmark = [
 ]
 
 
+def _decoded(content):
+    """A stored ``messages.content`` as the transcript reader decodes it (JSON text, else as stored)."""
+    try:
+        return json.loads(content)
+    except (TypeError, ValueError):
+        return content
+
+
 @contextmanager
 def _owner(tmp_path):
     root = Path(__file__).resolve().parents[2]
@@ -81,6 +89,16 @@ def _owner(tmp_path):
     def delivered(marker):
         return len(replies('RECOVERY_ACK_' + marker))
 
+    def transcript():
+        """The session's stored rows as a transcript reader sees them: ``(role, content,
+        display_kind)``, oldest first, the live rows a reader draws from (``session_meta`` and
+        ``system`` rows are not part of the conversation). Content is the reader's decode, so a
+        JSON-text row compares as the text the chat got."""
+        with closing(sqlite3.connect(f'file:{home / "state.db"}?mode=ro', uri=True)) as db:
+            stored = db.execute("SELECT role, content, display_kind FROM messages WHERE active=1 "
+                                "AND role NOT IN ('session_meta','system') ORDER BY id").fetchall()
+        return [(role, _decoded(content), kind) for role, content, kind in stored]
+
     def crash_then_restart(marker):
         """Warm the route, send *marker*, let the barrier SIGKILL the owner, restart it plainly.
         Returns (status at the crash, deliveries of its answer, model calls for it)."""
@@ -105,7 +123,7 @@ def _owner(tmp_path):
     try:
         yield SimpleNamespace(crash_then_restart=crash_then_restart, status=status,
                               diagnostic=diagnostic, boot_again=boot_again, delivered=delivered,
-                              inferences=inferences, prompts=prompts)
+                              inferences=inferences, prompts=prompts, transcript=transcript)
     finally:
         for peer in (model, bot):
             peer.shutdown()
@@ -123,14 +141,24 @@ def test_reply_of_a_turn_lost_before_its_terminal_commit_is_delivered_once_never
     """The boot settles the uncommitted row ``terminal`` (messaging lane of the sweep, card
     ``t_36928a0a``). The reply the dead life had already persisted is owed delivery, not a new
     answer: the boot hands it to the chat exactly once and never re-runs the turn. A later boot
-    neither re-delivers nor replays it."""
+    neither re-delivers nor replays it.
+
+    Card ``t_02482c0f`` pins the transcript, not only ``(delivered, inferences)``: the record ends
+    at the delivered reply, and the sweep's "send it again" boundary lands nowhere beside it.
+    """
     with _owner(tmp_path) as probe:
         crashed, delivered, inferences = probe.crash_then_restart('KILL_BEFORE_COMMIT')
         assert crashed == 'started', probe.diagnostic()
         assert probe.status()['KILL_BEFORE_COMMIT'] == 'terminal', probe.diagnostic()
         assert (delivered, inferences) == (1, 1), probe.diagnostic()
+        transcript = probe.transcript()
+        assert transcript[-2:] == [('user', 'KILL_BEFORE_COMMIT', None),
+                                   ('assistant', 'RECOVERY_ACK_KILL_BEFORE_COMMIT', None)], transcript
+        assert [row for row in transcript if row[2] == 'failed_turn'] == [], transcript
         probe.boot_again()
         assert probe.status()['KILL_BEFORE_COMMIT'] == 'terminal', probe.diagnostic()
         assert probe.delivered('KILL_BEFORE_COMMIT') == 1, probe.diagnostic()
         assert probe.inferences('KILL_BEFORE_COMMIT') == 1, probe.diagnostic()
-        print(json.dumps({'prompts': probe.prompts(), 'delivered': probe.delivered('KILL_BEFORE_COMMIT')}))
+        assert probe.transcript() == transcript, probe.transcript()
+        print(json.dumps({'prompts': probe.prompts(), 'delivered': probe.delivered('KILL_BEFORE_COMMIT'),
+                          'transcript': transcript}))

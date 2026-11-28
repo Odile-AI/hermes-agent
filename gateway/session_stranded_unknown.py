@@ -38,6 +38,18 @@ done). Neither path replays the input.
 A session with a STORED viewer close is skipped on every lane: the viewer left before the cut, and
 the close path already owns its resolution (#134889 LC-6b — the owner settles the turn interrupted
 and completes the close; a viewer that comes back first keeps the turn for its own Discard).
+
+**The lane notice is written only when the turn has no delivered reply of its own** (card
+``t_02482c0f``). ``close_discarded_turn`` writes a ``notice`` even on a closed tail (the unattended
+automation lane needs that), so the messaging/API copy used to land *after* the answer the dead life
+had already persisted: the boot's crash-left-reply recovery hands that answer to the chat once, and
+the transcript then told a reader to send the turn again right under it. The decision here is the
+first of the card's two: when the stranded turn's durable tail is a finished assistant reply, pass
+``notice=None`` and let the closer's own closed-tail rule leave the answer as the record. The
+alternative — committing that reply as the resolution's captured result — was refused because
+``captured`` only commits for the row's own owner epoch (this row is the dead life's), and it would
+report ``completed`` for a turn nothing re-ran. A tail still parked on a tool, an empty transcript,
+and the local lane all keep their existing copy: those turns have no answer in the record.
 """
 from __future__ import annotations
 
@@ -64,7 +76,10 @@ def _lane(admitted, session):
 
 
 def _lane_notice(admitted, session):
-    """The transcript copy this lane's reader gets, or ``None`` for the hedged default."""
+    """The transcript copy this lane's reader gets, or ``None`` for the hedged default.
+
+    The sweep suppresses it on a delivered reply (``_delivered_reply``); the copy itself is the
+    lane's, never the outcome's."""
     from agent.turn_failure_copy import API_INTERRUPTED_NOTICE, MESSAGING_INTERRUPTED_NOTICE
 
     lane = _lane(admitted, session)
@@ -73,6 +88,44 @@ def _lane_notice(admitted, session):
     if lane == 'messaging':
         return MESSAGING_INTERRUPTED_NOTICE
     return None
+
+
+#: How many live rows back the durable-tail read looks for the turn's last row: a tail is the last
+#: row of the turn (an assistant reply, or the ``tool_calls`` row it parked on), never deep history.
+_TAIL_SCAN = 16
+
+
+def _durable_tail(store, session_id):
+    """The row a transcript reader sees last on *session_id*: its verified compression lineage's
+    newest live row, walking past the ``session_meta``/``system`` rows a turn's tail is not (the
+    discarded-turn closer skips them too). ``None`` when the conversation has no row of its own."""
+    from persistence.conversation.messages import TranscriptRead
+
+    rows = store.messages.read_transcript(
+        session_id, TranscriptRead(include_lineage=True, latest=True, limit=_TAIL_SCAN))
+    for row in reversed(rows):
+        if row.role not in ('session_meta', 'system'):
+            return row
+    return None
+
+
+def _delivered_reply(store, session_id) -> bool:
+    """True when *session_id*'s durable tail is a finished assistant reply: the dead life persisted
+    the answer and lost only its terminal commit, so the boot's crash-left-reply recovery hands that
+    row to the chat once and the lane notice would tell a reader to send the turn again under it.
+
+    A tail parked on a tool (an assistant ``tool_calls`` row, or the ``tool`` row it wrote), an
+    empty transcript and a non-text tail are NOT a delivered reply: nothing was answered, so the
+    lane's copy stays. A read that fails keeps the notice too — the shipped copy is the safe
+    default, and a transcript read must never abort the boot sweep."""
+    try:
+        tail = _durable_tail(store, session_id)
+        return (tail is not None and tail.role == 'assistant' and not tail.tool_calls
+                and isinstance(tail.content, str) and bool(tail.content.strip()))
+    except Exception:  # health: allow BLE001 -- an unreadable tail must not stop the sweep
+        logger.warning('Stranded turn on session %s: could not read its durable tail', session_id,
+                       exc_info=True)
+        return False
 
 
 def _stranded(store, records):
@@ -106,10 +159,12 @@ def settle_stranded_turns(store, epoch) -> int:
 
     settled = 0
     for row, session in _stranded(store, store.admissions.list_unknown()):
+        notice = _lane_notice(row, session)
+        if notice is not None and _delivered_reply(store, row['target_session_id']):
+            notice = None  # the answer is the record; the closer's closed-tail rule writes nothing
         try:
             store.admissions.resolve_unknown(epoch=epoch, admission_id=row['admission_id'],
-                                             generation=row['generation'],
-                                             notice=_lane_notice(row, session))
+                                             generation=row['generation'], notice=notice)
         except AuthorityRefusal as exc:
             # A concurrent resolution is the same outcome; anything else stays for the client's own
             # prompt.resolve_unknown, exactly as before this pass.
