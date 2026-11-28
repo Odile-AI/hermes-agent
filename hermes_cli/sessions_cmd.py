@@ -718,7 +718,7 @@ def _cmd_delete(args, *, persistence=None):
     except AuthorityRefusal as exc:
         # The ledger refuses to delete a session with accepted, unfinished turns; say what to do.
         if exc.reason == 'unknown_execution':
-            print(f"Cannot delete session '{resolved_session_id}': a turn was lost across a gateway restart. "
+            print(f"Cannot delete session '{resolved_session_id}': a turn has an unknown outcome. "
                   f"Acknowledge it first with: hermes sessions discard {resolved_session_id}")
         elif exc.reason == 'session_busy':
             print(f"Cannot delete session '{resolved_session_id}': it has a queued or running turn. "

@@ -80,7 +80,7 @@ def pending_lines(pending, *, interactive=True):
 
 def lost_admission(snapshot, admission_id):
     """``/discard``'s row: the resume snapshot is the only source of the generation the authority
-    stamped on a turn lost across an owner restart."""
+    stamped on a turn fenced ``unknown`` in the live owner."""
     lost = next((row for row in snapshot.get("pending", [])
                  if row["admission_id"] == admission_id and row["status"] == "unknown"), None)
     if lost is None:

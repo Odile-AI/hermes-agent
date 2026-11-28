@@ -519,8 +519,8 @@ class CLIChatTurnMixin:
             self._pending_title = None
 
     def _handle_discard_command(self, cmd_original: str):
-        """/discard <admission_id>: acknowledge a turn the gateway lost in a restart without replaying
-        it (the owner's fenced ``prompt.resolve_unknown``), so prompts may run again."""
+        """/discard <admission_id>: acknowledge a turn fenced ``unknown`` in the live gateway without
+        replaying it (the owner's fenced ``prompt.resolve_unknown``), so prompts may run again."""
         from cli import _cprint
         from hermes_cli.gateway_chat_view import lost_admission
         from hermes_cli.gateway_client import GatewayClientError

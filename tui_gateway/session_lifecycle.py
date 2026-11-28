@@ -158,7 +158,7 @@ def _canonical_ledger_refusal(session: dict):
     """Refusal when the gateway's durable ledger still holds work for this stored session, else None.
 
     The registry lease only fences other legacy backends. A session a gateway once owned can carry
-    an ``unknown`` admission (outcome lost across an owner restart: never replayed, only Discard
+    an ``unknown`` admission (a turn fenced inside the running owner: never replayed, only Discard
     resolves it), queued input or a running worker; a legacy turn would run past that barrier
     and write the transcript beside the canonical FIFO. Checked on every turn, not only at the
     first claim, because a gateway may admit work while this backend still holds its lease."""

@@ -80,9 +80,16 @@ publishes this state before `message.complete`, retaining the terminal event as 
 last event of that turn. Desktop translates both paths into its existing
 `pending_submissions` queue store.
 
-A turn that was `started` when its owning gateway died is recovered by the next owner
-as `unknown`: Hermes cannot prove which side effects happened, so it neither replays
-the input nor lets the queued turns behind it run. `prompt.resolve_unknown`
+A turn that was `started` when its owning gateway died is recovered by the next owner as
+`unknown`, and the unclean boot then SETTLES it `interrupted` itself, on every lane — local
+conversation, messaging chat and API run alike (`gateway/session_stranded_unknown.py`, card
+`t_36928a0a`). Hermes cannot prove which side effects happened, so it neither replays the input nor
+leaves it blocking the queue: the turns behind it run in order, and each lane gets its own
+transcript notice (an API run reports `cancelled` from `GET /v1/runs/{id}`, because `interrupted`
+is terminal there).
+
+A turn fenced `unknown` INSIDE the running owner — a managed worker lost mid-turn, which no boot can
+reach — still pauses its session's FIFO until a person acknowledges it. `prompt.resolve_unknown`
 (`session:control`, params `session_id`, `admission_id`, `execution_generation`)
 acknowledges the loss: the row settles as `interrupted`, the session FIFO resumes and
 the follower runs exactly once. The generation must be the one stamped on the unknown
@@ -93,12 +100,13 @@ row is refused with `stale_generation`. Desktop shows such a row in the queue pa
 discard closes it with a Hermes notice (like a failed turn), so it is never merged into the
 follower's model request.
 
-A messaging user (Telegram, Discord, ...) whose session is paused this way is told once per
-pause episode, through the adapter's ordinary reply path, that the conversation is paused and
-that `/reset` starts a fresh one; later messages onto the same pause are admitted silently and
-stay queued. Their delivery waiters are released with the pause reason instead of parking the
-adapter loop. `/reset` rotates the route to a new session (the lost turn and its followers stay
-on the old one); the operator can alternatively resolve the unknown row from Desktop or the CLI.
+A messaging user (Telegram, Discord, ...) whose session is paused on such a row is told once per
+pause episode, through the adapter's ordinary reply path, that the conversation is paused and which
+command in that chat settles it (`/discard`, or `/hermes discard` on Slack); later messages onto the
+same pause are admitted silently and stay queued. Their delivery waiters are released with the pause
+reason instead of parking the adapter loop. `/reset` rotates the route to a new session (the lost
+turn and its followers stay on the old one); the operator can alternatively resolve the unknown row
+from Desktop or the CLI.
 
 ## Shared authority prompt attachments
 
@@ -126,10 +134,11 @@ sender authorization and the retained connector/profile binding, and leaves rows
 queued when a route, transport, or authorization is unavailable. Restoring that
 configuration permits recovery on a later startup.
 
-An interrupted started admission becomes `unknown` and pauses its session's FIFO;
-its followers do not automatically run. Legacy synthetic restart turns are excluded
-from sessions with canonical admission history, so they cannot race the durable
-queue or bypass an unknown pause. Completed inputs are not reinferred on restart.
+An interrupted started admission becomes `unknown` at the next start and is settled `interrupted`
+by that boot's recovery, on every lane, so its followers run in order instead of waiting for a
+person (card `t_36928a0a`). Legacy synthetic restart turns are excluded from sessions with canonical
+admission history, so they cannot race the durable queue or bypass that settlement. Completed inputs
+are not reinferred on restart.
 Under `gateway.multiplex_profiles` the bootstrap builds one session authority per
 served profile home (the default plus every directory under `profiles/`), each bound
 to that home's `state.db` and entered under that profile's runtime scope. Every

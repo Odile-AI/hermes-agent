@@ -64,11 +64,11 @@ async def test_discard_after_resume_into_a_cold_conversation_resolves_its_lost_t
     with native_callback(runner, head, get_hermes_home()):
         receipt = await first.admit_native(head)
     sid = receipt.ref.session_id
-    claimed = first.persistence.admissions.claim(epoch=first.epoch, session_id=sid)
     key = runner._session_key_for_source(source)
     try:
-        # A restart fences the turn unknown; /resume moves away, a second restart, /resume back:
-        # the historical conversation is the chat's route again but not in the owner's live map.
+        # A restart no longer leaves the row `unknown` — the unclean boot settles what the dead
+        # life left (card t_36928a0a) — so this conversation's lost turn is fenced inside the
+        # LIVE owner, the case /discard still owns: no drain is attached to its route.
         recovered = await initialize_session_authority(runner, profile_id=str(tmp_path), instance_id='mid')
         recovered._schedule = lambda ref: None
         await recover_profile_native_sessions(runner, recovered)
@@ -76,6 +76,18 @@ async def test_discard_after_resume_into_a_cold_conversation_resolves_its_lost_t
         second = await initialize_session_authority(runner, profile_id=str(tmp_path), instance_id='third')
         second._schedule = lambda ref: None
         await recover_profile_native_sessions(runner, second)
+        # The chat's route is the historical conversation again, but not live in this owner: the
+        # recovery published it for the queued head it found, and the cold-route case starts from
+        # the map without it (as a restart's cold conversation did before card t_36928a0a).
+        second.sessions.pop(sid, None)
+        # Fence the head unknown HERE, under this epoch (a worker lost while the chat's route was
+        # on another conversation): the boot sweep only reaches rows a dead life left, so this is
+        # the row /discard still owns.
+        claimed = second.persistence.admissions.claim(epoch=second.epoch, session_id=sid)
+        assert claimed.admission_id == receipt.admission_id
+        assert second.persistence.admissions.mark_unknown(
+            epoch=second.epoch, admission_id=claimed.admission_id,
+            generation=claimed.generation) == 'unknown'
         await runner._handle_message(MessageEvent(text='/resume ' + sid, source=source, message_id='back'))
         assert runner.session_store.peek_session_id(key) == sid and sid not in second.sessions
         assert second.persistence.admissions.get(admission_id=claimed.admission_id).status == 'unknown'

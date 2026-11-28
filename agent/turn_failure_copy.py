@@ -70,6 +70,22 @@ AUTOMATION_INTERRUPTED_NOTICE = (
     "An automated delivery was interrupted and was not run again. Some "
     "actions may already have run; verify their effects."
 )
+# A person's MESSAGING turn lost to a host-level cut (card t_36928a0a): the boot sweep settles it
+# interrupted, so the conversation is NOT paused and there is nothing to /discard. Says both halves
+# — the message will never be answered, and the person may resend it — because a chat reader has no
+# other surface telling them.
+MESSAGING_INTERRUPTED_NOTICE = (
+    "Your previous message was interrupted when Hermes restarted and was not run again. Some "
+    "actions may already have run; send it again if you still want it carried out."
+)
+# An API run lost to a host-level cut (card t_36928a0a): settled interrupted at boot, so
+# ``GET /v1/runs/{id}`` reports it ``cancelled`` and the session's FIFO is not paused. The public
+# run id is a new request: resending under the SAME Idempotency-Key still answers
+# ``409 unknown_execution`` (never re-run a request that may have executed).
+API_INTERRUPTED_NOTICE = (
+    "This API run was interrupted when Hermes restarted and was not run again. Some actions may "
+    "already have run; submit again with a new Idempotency-Key if you still want it carried out."
+)
 # Durable tail roles a failed turn leaves open: its accepted ``user`` row, or the ``tool`` row of a
 # call that ran before the failure. An ``assistant`` tail is already closed (a reply or a boundary).
 OPEN_TURN_TAIL_ROLES = frozenset({"user", "tool"})

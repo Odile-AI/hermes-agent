@@ -1,4 +1,9 @@
-"""An owner restart leaves a started admission `unknown`; a client must be able to acknowledge it."""
+"""A turn fenced ``unknown`` in the live owner pauses its session; a client must be able to acknowledge it.
+
+The unclean boot settles everything a dead life left interrupted (card ``t_36928a0a``,
+``gateway/session_stranded_unknown.py``), so the row this file resolves is the one a boot can never
+see: a managed worker lost INSIDE the running owner commits ``unknown`` without a restart.
+"""
 import asyncio
 import queue
 from dataclasses import asdict
@@ -28,7 +33,8 @@ class Peer:
 
 
 async def _restarted_owner_with_unknown_head(tmp_path, monkeypatch, executed):
-    """Real authority + SQLite: a started turn interrupted by an owner epoch change plus a queued follower."""
+    """Real authority + SQLite: a live owner whose managed worker is lost mid-turn, plus a queued
+    follower (the unclean boot settles nothing here — nothing was started when the dead life ended)."""
     monkeypatch.setenv('HERMES_HOME', str(tmp_path))
     store = SessionStore(tmp_path / 'sessions', GatewayConfig())
     db = store.persistence
@@ -47,14 +53,18 @@ async def _restarted_owner_with_unknown_head(tmp_path, monkeypatch, executed):
     first.sessions['s'] = LiveSession(source, 's')
     ref = SessionRef('p', 's')
     actor = AuthorityConnection(first, Peer(), {'user_id': 'human'}).actor
-    # Admit the head and claim it without draining: the owner dies mid-turn.
+    # Admit the head and the follower without draining; the life ends before either starts.
     first._schedule = lambda ref: None
     head = await first.submit(actor, Submission('head', ref, {'text': 'HEAD'}, 'queue'))
     follower = await first.submit(actor, Submission('follower', ref, {'text': 'FOLLOWER'}, 'queue'))
-    claimed = db.admissions.claim(epoch=first.epoch, session_id='s')
-    assert claimed.admission_id == head.admission_id
     authority = await initialize_session_authority(runner, profile_id='p', instance_id='owner-2')
     authority.sessions['s'] = LiveSession(source, 's')
+    # The live owner claims the head and its managed worker is lost: exactly the verdict a worker
+    # that dies without settling commits, in THIS epoch, which no boot sweep can reach.
+    claimed = db.admissions.claim(epoch=authority.epoch, session_id='s')
+    assert claimed.admission_id == head.admission_id
+    assert db.admissions.mark_unknown(epoch=authority.epoch, admission_id=head.admission_id,
+                                      generation=claimed.generation) == 'unknown'
     rows = {r.admission_id: asdict(r) for r in db.admissions.list(session_id='s')}
     assert rows[head.admission_id]['status'] == 'unknown' and rows[follower.admission_id]['status'] == 'queued'
     return store, authority, ref, rows[head.admission_id], follower

@@ -142,9 +142,12 @@ ownership for a redelivered event.
 
 `session_admissions`, `worker_executions` and `worker_receipts` reference `sessions`
 with `ON DELETE RESTRICT`: deleting or pruning a session retires its terminal ledger
-rows in the same transaction and refuses while work is live or `unknown`. An input that
-was `started` when its owner died becomes `unknown` at the next owner start and is never
-replayed; its later inputs wait until it is resolved (`prompt.resolve_unknown`).
+rows in the same transaction and refuses while work is live or `unknown`.
+An input that was `started` when its owner died becomes `unknown` at the next owner start, and the
+unclean boot settles it `interrupted` there on every lane — local conversation, messaging chat and
+API run alike (card `t_36928a0a`, `gateway/session_stranded_unknown.py`) — never replayed; its later
+inputs then run in order. The person-driven verbs below remain for a turn fenced `unknown` inside the
+RUNNING owner (a managed worker lost mid-turn), which no boot can reach.
 
 The `runtime_epoch` row is the store's owner fence: the gateway captures it once at boot
 and every write is checked against it, so bumping it is a takeover. Only the profile's lock

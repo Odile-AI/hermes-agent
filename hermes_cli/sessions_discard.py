@@ -1,9 +1,10 @@
-"""``hermes sessions discard``: acknowledge a turn lost across a gateway crash, without a REPL.
+"""``hermes sessions discard``: acknowledge a turn fenced ``unknown``, without a REPL.
 
-After an owner restart mid-turn, the session's ``started`` admission is fenced ``unknown`` and
-everything queued behind it waits. A finite ``hermes chat --resume <id> -q`` refuses (exit 3)
+When a turn is fenced ``unknown`` inside the running owner (a lost managed worker), everything
+queued behind it waits. A finite ``hermes chat --resume <id> -q`` refuses (exit 3)
 rather than queue behind it. Interactively, ``/discard <admission>`` clears it. This is the same
 fenced control (``prompt.resolve_unknown`` with the generation the owner stamped) for scripts.
+An unclean restart does not need it: the next start's boot recovery settles such turns itself.
 The lost input is not replayed; it stays in the transcript to resend.
 """
 from __future__ import annotations

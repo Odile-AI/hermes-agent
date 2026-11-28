@@ -119,24 +119,30 @@ async def test_redelivery_after_restart_is_answered_once_not_refused(tmp_path, m
 
 
 @pytest.mark.asyncio
-async def test_redelivery_of_a_turn_lost_mid_run_tells_the_chat_it_is_paused(tmp_path, monkeypatch):
-    """Killed mid-turn: the turn is ``unknown`` and never replayed (GW-10). The redelivery is that
-    admission, so the chat gets the pause notice naming the way out, not a generic refusal."""
+async def test_redelivery_of_a_turn_lost_mid_run_is_answered_from_the_boot_settlement(tmp_path, monkeypatch):
+    """Killed mid-turn (card ``t_36928a0a``): the unclean boot settles the turn ``interrupted`` and
+    never replays it, so the conversation is NOT paused. The provider's redelivery is that same
+    admission, so the chat gets no second run and no pause notice; the transcript carries the
+    messaging lane's own "interrupted, not run again" copy instead."""
     from gateway.platforms.event import MessageEvent
     from gateway.session_authority import admission_row
+    from tests.fixtures.storage_read import transcript_rows
     runner, adapter, sent, calls = await _gateway(tmp_path, monkeypatch)
     source, receipt = await _admitted_before_crash(runner, adapter, started=True)
     try:
         second = await _restart(runner)
         await adapter.handle_message(MessageEvent(text='hello', source=source, message_id=MESSAGE_ID))
-        await _settled(adapter, sent, calls, want=lambda: bool(sent))
+        await _settled(adapter, sent, calls, want=lambda: True)
         rows = [admission_row(row) for row in second.persistence.admissions.list(
             session_id=receipt.ref.session_id, pending_only=False)]
+        notices = [m['content'] for m in transcript_rows(second.persistence, receipt.ref.session_id)
+                   if m.get('display_kind') == 'failed_turn']
     finally:
         runner.session_store.close_all_db_handles()
     assert calls == [], 'a turn lost mid-run is never replayed'
-    assert [row['status'] for row in rows] == ['unknown']
-    assert len(sent) == 1 and 'paused' in sent[0] and '/discard' in sent[0], sent
+    assert [(row['status'], row['outcome']) for row in rows] == [('terminal', 'interrupted')], rows
+    assert notices and 'restarted' in notices[0].lower() and 'not run again' in notices[0].lower(), notices
+    assert not any('paused' in text or '/discard' in text for text in sent), sent
 
 
 @pytest.mark.asyncio

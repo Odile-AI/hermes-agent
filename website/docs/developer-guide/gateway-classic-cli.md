@@ -28,8 +28,9 @@ and final replies come from the authority. `/quit`, `/exit`, `/detach`, EOF and
 closing the terminal detach only. `/stop` sends an execution-generation-fenced
 interrupt. Pending approvals display `/approve ID once|deny|…`; clarification
 uses `/answer ID TEXT`. The client uses the displayed prompt ID and its captured
-generation, not a locally reconstructed waiter. `/discard ID` acknowledges an
-admission lost across an owner restart (`prompt.resolve_unknown`). `/branch [title]`,
+generation, not a locally reconstructed waiter. `/discard ID` acknowledges a
+turn fenced `unknown` in the live owner (`prompt.resolve_unknown`; an unclean boot settles the
+turn itself, so a restart now leaves nothing to discard). `/branch [title]`,
 `/model <model> [--provider name]` and `/compress [here [N] | <focus>] [--preview]`
 are revision-fenced `session.mutate` operations (`hermes_cli/gateway_mutations.py`);
 `/yolo [on|off]` toggles this session's approval bypass on the owner (`config.set`

@@ -76,7 +76,7 @@ class PromptResolveUnknownParams(Params):
 
 
 canonical_method("prompt.resolve_unknown", params=PromptResolveUnknownParams, result=AdmissionStatus,
-                 doc="Acknowledge a turn lost across an owner restart; the FIFO behind it resumes. "
+                 doc="Acknowledge a turn fenced unknown in the live owner; the FIFO behind it resumes. "
                      "Never requeues the lost input.")
 
 

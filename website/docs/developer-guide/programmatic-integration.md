@@ -191,7 +191,7 @@ GET  /v1/runs/{id}               Run status
 GET  /v1/runs/{id}/events        SSE stream of lifecycle events
 POST /v1/runs/{id}/approval      Resolve a pending approval
 POST /v1/runs/{id}/steer         Inject mid-run guidance at the next tool boundary
-POST /v1/runs/{id}/resolve-unknown Acknowledge an exact restart-unknown admission
+POST /v1/runs/{id}/resolve-unknown Acknowledge an exact unknown admission (fenced inside the running owner)
 POST /v1/runs/{id}/stop          Interrupt the run
 GET  /v1/capabilities            Machine-readable feature flags
 GET  /v1/models                  Lists hermes-agent
@@ -249,12 +249,15 @@ The terminal status of a run is derived from how the agent's turn actually ended
 A run is never reported as `completed` with `completed: false` or `partial: true` in the same payload. The same rule applies to `/api/sessions/{id}/chat/stream`, whose `assistant.completed` payload carries the real `completed` / `partial` / `interrupted` flags and whose terminal event is `run.completed`, `run.failed`, or `run.cancelled`.
 
 `POST /v1/runs/{id}/resolve-unknown` is a canonical-authority recovery
-operation, not a generic status mutation. Send exactly the `admission_id` and
+operation, not a generic status mutation, for a run fenced `unknown` inside the
+running owner (a managed worker lost mid-turn). Send exactly the `admission_id` and
 integer `execution_generation` projected by the run status. The server binds the
 authenticated owner, selected profile, path run, API principal, target session,
 admission, and generation before the authority performs its compare-and-set.
 Resolution settles the lost head as interrupted and releases the next FIFO item;
-it never requeues the head. Feature-detect
+it never requeues the head. An unclean RESTART no longer needs this call: the next
+start's boot recovery settles the run itself, on every lane (card `t_36928a0a`), and
+`GET /v1/runs/{id}` then reports `cancelled`. Feature-detect
 `features.run_unknown_resolution` because legacy execution mode does not
 advertise this endpoint.
 

@@ -181,7 +181,7 @@ async def discard_lost_turns(authority, session_id) -> str:
 
 
 async def paused_followers(runner, session_id) -> int:
-    """How many chat messages are saved behind a turn lost in a restart on *session_id*, else 0.
+    """How many chat messages are saved behind a turn fenced ``unknown`` on *session_id*, else 0.
     ``/new`` leaves them saved there (the pause notice promised so), so its reply names them and the
     way back: ``/resume`` that id, then ``/discard`` (#145177). Telegram and the other chats have no
     resume button, so unsaid they look lost. Counted after the route rotated: nothing can join the

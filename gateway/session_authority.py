@@ -1536,11 +1536,12 @@ async def initialize_session_authority(runner, *, profile_id, instance_id, persi
     # A lost automation turn has nobody to resolve it: it settles interrupted before any FIFO runs.
     from gateway.session_unattended_unknown import settle_recovered_unattended
     await asyncio.to_thread(settle_recovered_unattended, persistence, epoch)
-    # A person's local turn lost to a hard cut has no resolution in the Webapp either: the next
-    # prompt was admitted and never answered (t_0c7c18eb §7, card t_2f179540), so it settles
-    # interrupted here too, never replayed, before any FIFO runs.
-    from gateway.session_stranded_unknown import settle_stranded_local
-    await asyncio.to_thread(settle_stranded_local, persistence, epoch)
+    # A turn lost to a hard cut has no resolution on any lane at that moment: a local viewer's route
+    # is gone (the next prompt was admitted and never answered, t_0c7c18eb §7, card t_2f179540), a
+    # messaging chat is not connected and an API client may never poll again (card t_36928a0a). All
+    # three settle interrupted here, never replayed, before any FIFO runs.
+    from gateway.session_stranded_unknown import settle_stranded_turns
+    await asyncio.to_thread(settle_stranded_turns, persistence, epoch)
     await asyncio.to_thread(backfill_legacy_session_owners, persistence)
     await asyncio.to_thread(backfill_compression_created_sources, persistence)
     from gateway.session_local_recovery import release_handed_off_receipts

@@ -8,8 +8,10 @@ before resuming got the drill's own reply, ``4001 permission_denied`` (the conne
 subscribed to the session).
 
 Decision (card ``t_2f179540``): settle the stranded local turn **interrupted**, never replay it —
-its tool calls may already have run (the drill's ``sleep 240``). Real ``SessionStore`` SQLite, two
-real owner epochs and a cold second store, no store monkeypatching.
+its tool calls may already have run (the drill's ``sleep 240``). Card ``t_36928a0a`` then made the
+sweep uniform: the same boot settles a messaging chat's or an API run's stranded turn, so this file
+covers the local lane of one rule (``settle_stranded_turns``) rather than a local-only pass.
+Real ``SessionStore`` SQLite, two real owner epochs and a cold second store, no store monkeypatching.
 """
 import json
 import queue
@@ -162,10 +164,10 @@ async def test_the_unclean_start_settles_the_drills_turn_and_a_resumed_prompt_ru
 async def test_the_settlement_is_idempotent_and_a_resolved_turn_keeps_one_boundary(tmp_path, monkeypatch):
     """A second pass and a later boot settle nothing and never write a second failed-turn boundary."""
     from agent.turn_failure_copy import FAILED_TURN_DISPLAY_KIND
-    from gateway.session_stranded_unknown import settle_stranded_local
+    from gateway.session_stranded_unknown import settle_stranded_turns
     executed = []
     store, authority, sid, head_id, _follower = await _stranded(tmp_path, monkeypatch, executed)
-    assert settle_stranded_local(authority.persistence, authority.epoch) == 0
+    assert settle_stranded_turns(authority.persistence, authority.epoch) == 0
     assert _statuses(authority.persistence, sid)[head_id] == ('terminal', 'interrupted')
     assert len([row for row in transcript_rows(authority.persistence, sid)
                 if row.get('display_kind') == FAILED_TURN_DISPLAY_KIND]) == 1
@@ -175,7 +177,7 @@ async def test_the_settlement_is_idempotent_and_a_resolved_turn_keeps_one_bounda
     try:
         later = await initialize_session_authority(_runner(later_store, executed), profile_id='p',
                                                  instance_id='owner-3')
-        assert settle_stranded_local(later.persistence, later.epoch) == 0
+        assert settle_stranded_turns(later.persistence, later.epoch) == 0
         assert len([row for row in transcript_rows(later.persistence, sid)
                     if row.get('display_kind') == FAILED_TURN_DISPLAY_KIND]) == 1
         assert executed == []
@@ -187,14 +189,14 @@ async def test_the_settlement_is_idempotent_and_a_resolved_turn_keeps_one_bounda
 async def test_a_stored_viewer_close_keeps_the_turn_for_the_close_path(tmp_path, monkeypatch):
     """A session whose viewer had already closed before the cut is LC-6b's: the boot sweep skips it,
     the row stays unknown for that close path's own resolution."""
-    from gateway.session_stranded_unknown import settle_stranded_local
+    from gateway.session_stranded_unknown import settle_stranded_turns
     executed = []
     stored = json.dumps({'reason': 'ws_orphan_reap', 'armed_epoch': 1})
     store, authority, sid, head_id, _follower = await _stranded(tmp_path, monkeypatch, executed,
                                                                stored_close=stored)
     try:
         assert _statuses(authority.persistence, sid)[head_id] == ('unknown', None)
-        assert settle_stranded_local(authority.persistence, authority.epoch) == 0
+        assert settle_stranded_turns(authority.persistence, authority.epoch) == 0
         assert _statuses(authority.persistence, sid)[head_id] == ('unknown', None)
         assert authority.persistence.runtime.viewer_close(sid) == stored
     finally:
