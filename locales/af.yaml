@@ -1593,7 +1593,7 @@ slash:
   stop:
     description: "Beëindig alle lopende agtergrondprosesse"
   discard:
-    description: "Gooi 'n beurt weg wat verlore is toe Hermes herbegin het sodat hierdie klets se tou weer loop"
+    description: "Erken 'n beurt wat as 'unknown' gemerk is in die lopende eienaar, sodat hierdie klets se tou weer loop"
   pause:
     description: "Pouseer nuwe werk globaal (noodstop); '/pause off' hervat"
   deny:

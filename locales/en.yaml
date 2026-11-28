@@ -1665,7 +1665,7 @@ slash:
   stop:
     description: "Kill all running background processes"
   discard:
-    description: "Drop a turn lost when Hermes restarted so this chat's queue runs again"
+    description: "Acknowledge a turn fenced 'unknown' inside the running owner so this chat's queue runs again"
   pause:
     description: "Pause new work globally (emergency stop); '/pause off' resumes"
   deny:

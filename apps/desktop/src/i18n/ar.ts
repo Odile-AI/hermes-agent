@@ -124,11 +124,11 @@ export const arOverrides = {
   composer: {
     ...arChat.composer,
     redirect: 'إعادة توجيه التشغيل الحالي',
-    queueLostNote: 'فُقد الدور أثناء إعادة التشغيل',
+    queueLostNote: 'فُقد الدور أثناء التنفيذ',
     restoreImageDraft: 'استعادة مسودة الصورة',
     queueCancelFailed: 'تعذّر إزالة الدور المنتظر',
     queueLostDiscard: 'تجاهل',
-    queueLostDiscardTip: 'أعادت البوابة التشغيل أثناء هذا الدور ولا يمكن إكماله. تجاهله لتستمر الأدوار المنتظرة خلفه.'
+    queueLostDiscardTip: 'فُقد العامل الذي كان ينفّذ هذا الدور، لذا لا يمكن للبوابة إكماله. تجاهله لتستمر الأدوار المنتظرة خلفه.',
   },
   statusStack: arChat.statusStack,
   updates: arBoot.updates,

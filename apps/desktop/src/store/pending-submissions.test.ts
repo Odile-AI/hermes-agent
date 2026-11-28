@@ -173,7 +173,7 @@ it('a delayed older empty snapshot never retires a receipt a newer frame still l
 })
 
 // A replayed or delayed snapshot that still lists an `unknown` admission as `started` is stale for
-// its status, not for its presence: the Discard card the owner's restart produced must stay.
+// its status, not for its presence: the Discard card the lost worker produced must stay.
 it('a stale started snapshot keeps an existing unknown card and its Discard control', () => {
   reconcilePendingSubmissions('lost', [{ admission_id: 'b', status: 'started', user: 'lost' }])
   reconcilePendingSubmissions('lost', [{ admission_id: 'b', status: 'unknown', user: 'lost' }])

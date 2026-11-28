@@ -95,7 +95,7 @@ acknowledges the loss: the row settles as `interrupted`, the session FIFO resume
 the follower runs exactly once. The generation must be the one stamped on the unknown
 row (visible in the resume/`session.info` projection), so a stale or already-resolved
 row is refused with `stale_generation`. Desktop shows such a row in the queue panel as
-"Turn lost during restart" with a **Discard** button; the gateway CLI exposes it as
+"Turn lost mid-run" with a **Discard** button; the gateway CLI exposes it as
 `/discard <admission_id>`. The lost input stays in the transcript for the user to resend; the
 discard closes it with a Hermes notice (like a failed turn), so it is never merged into the
 follower's model request.

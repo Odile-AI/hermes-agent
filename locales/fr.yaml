@@ -1842,7 +1842,7 @@ slash:
   stop:
     description: "Tuer tous les processus en arrière-plan en cours"
   discard:
-    description: "Ignorer un tour perdu au redémarrage de Hermes pour que la file de ce chat reprenne"
+    description: "Acquittez un tour marqué 'unknown' dans le propriétaire en cours d'exécution pour que la file de ce chat reprenne"
   pause:
     description: "Suspendre tout nouveau travail globalement (arrêt d'urgence) ; '/pause off' reprend"
   deny:

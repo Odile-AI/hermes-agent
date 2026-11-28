@@ -1593,7 +1593,7 @@ slash:
   stop:
     description: "Çalışan tüm arka plan süreçlerini sonlandır"
   discard:
-    description: "Hermes yeniden başlarken kaybolan bir turu at, böylece bu sohbetin kuyruğu yeniden çalışsın"
+    description: "Çalışan sahip içinde 'unknown' olarak işaretlenen bir turu onayla, böylece bu sohbetin kuyruğu yeniden çalışsın"
   pause:
     description: "Yeni işleri genel olarak duraklat (acil durdurma); '/pause off' devam ettirir"
   deny:

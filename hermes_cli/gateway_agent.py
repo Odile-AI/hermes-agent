@@ -856,8 +856,8 @@ class GatewayAgent:
 
     def _prepare_submit(self, turn):
         """Before a prompt is sent: re-attach after a replay gap, give a redialled (restarted) owner the
-        reasoning flag again, and return the notice of a turn lost in that restart: a prompt queued
-        behind it would wait with no end, so it is refused until ``/discard``."""
+        reasoning flag again, and return the notice of a turn fenced ``unknown`` inside the running
+        owner: a prompt queued behind it would wait with no end, so it is refused until ``/discard``."""
         state = self._state()
         if state.gaps != state.attached_gaps:  # a replay gap between turns retired the subscription
             self.connection.reattach(turn.session_id, abandon=self._stop(turn))

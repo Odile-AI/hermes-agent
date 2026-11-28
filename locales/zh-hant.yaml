@@ -1593,7 +1593,7 @@ slash:
   stop:
     description: "終止所有執行中的背景程序"
   discard:
-    description: "捨棄 Hermes 重新啟動時遺失的回合，讓此聊天的佇列繼續執行"
+    description: "確認執行中擁有者內被標記為 'unknown' 的回合，讓此聊天的佇列繼續執行"
   pause:
     description: "全域暫停新工作（緊急停止）；'/pause off' 恢復"
   deny:

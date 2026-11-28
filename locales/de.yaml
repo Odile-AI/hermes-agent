@@ -1593,7 +1593,7 @@ slash:
   stop:
     description: "Alle laufenden Hintergrundprozesse beenden"
   discard:
-    description: "Einen beim Neustart von Hermes verlorenen Turn verwerfen, damit die Warteschlange dieses Chats weiterläuft"
+    description: "Einen im laufenden Besitzer als 'unknown' markierten Turn bestätigen, damit die Warteschlange dieses Chats weiterläuft"
   pause:
     description: "Neue Arbeit global pausieren (Notstopp); '/pause off' setzt fort"
   deny:

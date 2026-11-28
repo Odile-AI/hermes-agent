@@ -1593,7 +1593,7 @@ slash:
   stop:
     description: "실행 중인 모든 백그라운드 프로세스 종료"
   discard:
-    description: "Hermes 재시작 중 손실된 턴을 버리고 이 채팅의 대기열을 다시 실행합니다"
+    description: "실행 중인 소유자 내에서 'unknown'으로 확정된 턴을 확인하여 이 채팅의 대기열을 다시 실행합니다"
   pause:
     description: "새 작업을 전체 일시 중지 (긴급 정지); '/pause off'로 재개"
   deny:

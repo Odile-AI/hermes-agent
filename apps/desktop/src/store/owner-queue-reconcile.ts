@@ -121,7 +121,7 @@ export function watchOwnerQueues(request: GatewayRequest): () => void {
 
 let pausedIds: readonly string[] = []
 
-/** Sessions whose owner FIFO is paused behind a turn it lost in a restart: the queue holds an
+/** Sessions whose owner FIFO is paused behind a turn it lost mid-run: the queue holds an
  *  `unknown` card that only the user's Discard resolves, so the session needs the user. */
 export const $pausedQueueSessionIds = computed(
   $queuedPromptsBySession,

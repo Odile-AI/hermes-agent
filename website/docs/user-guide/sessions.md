@@ -1257,7 +1257,8 @@ reconnects when you next use it). While `orphan_end_grace_s` is unset, the
 legacy `dashboard.ws_orphan_reap_grace_s: 0` turns this off, and
 `dashboard.startup_orphan_sweep: false` turns off the after-restart end. A turn
 still running keeps running, and the session ends once it settles; one paused on
-an interrupted turn stays open until you Discard it. A viewer that reconnects
+a turn fenced `unknown` inside the running owner stays open until that turn is
+acknowledged (`/discard`, or **Discard** in Desktop). A viewer that reconnects
 within the grace keeps the session open. Ending is non-destructive: the session
 stays resumable, and its next message reopens it on the same id.
 

@@ -1593,7 +1593,7 @@ slash:
   stop:
     description: "Encerrar todos os processos em segundo plano em execução"
   discard:
-    description: "Descarta um turno perdido quando o Hermes reiniciou para que a fila deste chat continue"
+    description: "Reconhece um turno marcado como 'unknown' dentro do proprietário em execução para que a fila deste chat continue"
   pause:
     description: "Pausar todo trabalho novo globalmente (parada de emergência); '/pause off' retoma"
   deny:

@@ -1610,7 +1610,7 @@ slash:
   stop:
     description: "Minden futó háttérfolyamat leállítása"
   discard:
-    description: "Egy Hermes újraindításakor elveszett kör elvetése, hogy a csevegés sora újra fusson"
+    description: "Ismerj el egy 'unknown' állapotú kört a futó tulajdonoson belül, hogy a csevegés sora újra fusson"
   pause:
     description: "Új munka globális szüneteltetése (vészleállítás); a '/pause off' folytatja"
   deny:

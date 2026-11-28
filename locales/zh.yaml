@@ -1593,7 +1593,7 @@ slash:
   stop:
     description: "终止所有正在运行的后台进程"
   discard:
-    description: "丢弃 Hermes 重启时丢失的回合，让此聊天的队列继续运行"
+    description: "确认运行中所有者内被标记为 'unknown' 的轮次，让此聊天的队列继续运行"
   pause:
     description: "全局暂停新工作（紧急停止）；'/pause off' 恢复"
   deny:

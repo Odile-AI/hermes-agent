@@ -1593,7 +1593,7 @@ slash:
   stop:
     description: "Maraigh gach próiseas cúlra atá ag rith"
   discard:
-    description: "Caith amach seal a cailleadh nuair a atosaíodh Hermes ionas go ritheann scuaine an chomhrá seo arís"
+    description: "Admhaigh seal atá faoi 'unknown' laistigh den úinéir atá ag rith ionas go ritheann scuaine an chomhrá seo arís"
   pause:
     description: "Cuir obair nua ar sos go domhanda (stop éigeandála); atosaíonn '/pause off' í"
   deny:

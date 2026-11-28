@@ -3954,12 +3954,12 @@ export const frOverrides = {
     queueDelete: 'Supprimer',
     queueResume: 'Reprendre',
     queueResumeTip: "Mis en pause par Arrêter — reprendre l'envoi des tours en file d'attente",
-    queueLostNote: 'Tour perdu pendant le redémarrage',
+    queueLostNote: 'Tour perdu en cours d’exécution',
     restoreImageDraft: "Restaurer le brouillon d'image",
     queueCancelFailed: "Impossible de retirer le tour en file d'attente",
     queueLostDiscard: 'Ignorer',
     queueLostDiscardTip:
-      "La passerelle a redémarré en plein tour et ne peut pas le terminer. Ignorez-le pour que les tours en file d'attente derrière lui s'exécutent.",
+      "Le travailleur qui exécutait ce tour a été perdu : la passerelle ne peut pas le terminer. Ignorez-le pour que les tours en file d’attente derrière lui s’exécutent.",
     queueStuckTitle: "Message en file d'attente non envoyé",
     queueStuckBody:
       "Un tour en file d'attente a continué à échouer lors de l'envoi. Il est toujours en file d'attente — essayez de l'envoyer à nouveau.",
