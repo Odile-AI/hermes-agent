@@ -472,7 +472,7 @@ gateway:
     queued: "**Seguimientos en cola:** {count}"
     platforms: "**Plataformas conectadas:** {platforms}"
   discard:
-    nothing: "Nada que descartar: este chat no tiene ningún turno perdido en un reinicio."
+    nothing: "Nada que descartar: este chat no tiene ningún turno marcado como 'unknown' dentro del propietario en ejecución."
     done: "🗑️ Se descartaron {count} turno(s) perdido(s); no se volvieron a ejecutar. Tus mensajes guardados se responderán ahora."
   stop:
     stopped_pending: "⚡ Detenido. El agente aún no había comenzado — puedes continuar esta sesión."

@@ -131,7 +131,7 @@ it('never lets a stale queue snapshot repaint an admission already seen started 
   reconcilePendingSubmissions('mono', queued)
   expect(getQueuedPrompts('mono')).toEqual([])
 
-  // A started turn the owner lost across a restart legitimately moves on to `unknown`.
+  // A started turn whose worker the live owner lost is fenced `unknown`.
   reconcilePendingSubmissions('mono', [{ admission_id: 'b', status: 'started', user: 'lost' }])
   reconcilePendingSubmissions('mono', [{ admission_id: 'b', status: 'unknown', user: 'lost' }])
   expect(getQueuedPrompts('mono').map(entry => [entry.id, entry.serverStatus])).toEqual([['b', 'unknown']])

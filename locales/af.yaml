@@ -472,7 +472,7 @@ gateway:
     queued: "**Opgehoopte opvolge:** {count}"
     platforms: "**Verbinde Platforms:** {platforms}"
   discard:
-    nothing: "Niks om weg te gooi nie: hierdie klets het geen beurt wat in 'n herbegin verlore is nie."
+    nothing: "Niks om weg te gooi nie: hierdie klets het geen beurt wat as 'unknown' gemerk is in die lopende eienaar nie."
     done: "🗑️ {count} verlore beurt(e) weggegooi; hulle is nie weer uitgevoer nie. Jou gestoorde boodskappe word nou beantwoord."
   stop:
     stopped_pending: "⚡ Gestop. Die agent het nog nie begin nie — jy kan met hierdie sessie voortgaan."

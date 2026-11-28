@@ -45,7 +45,7 @@ afterEach(() => {
   $selectedStoredSessionId.set(null)
 })
 
-it('a chat whose queue is paused behind a turn lost in a restart needs the user, unless its turn runs again', () => {
+it('a chat whose queue is paused behind a turn the live owner fenced unknown needs the user, unless its turn runs again', () => {
   setSessions([row('beta', { unread: true }), row('alpha')])
   reconcilePendingSubmissions('beta', pausedSnapshot)
 

@@ -475,7 +475,7 @@ gateway:
     queued: "**Sorban álló folytatások:** {count}"
     platforms: "**Csatlakoztatott platformok:** {platforms}"
   discard:
-    nothing: "Nincs mit elvetni: ebben a csevegésben nem veszett el kör újraindításkor."
+    nothing: "Nincs mit elvetni: ebben a csevegésben nincs 'unknown' állapotú kör a futó tulajdonoson belül."
     done: "🗑️ {count} elveszett kör elvetve; nem futottak újra. A mentett üzeneteidre most válasz érkezik."
   stop:
     stopped_pending: "⚡ Leállítva. Az ügynök még el sem kezdte — folytathatod ezt a munkamenetet."

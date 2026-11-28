@@ -512,7 +512,7 @@ gateway:
     queued: "**Suivis en file :** {count}"
     platforms: "**Plateformes connectées :** {platforms}"
   discard:
-    nothing: "Rien à ignorer : ce chat n'a aucun tour perdu lors d'un redémarrage."
+    nothing: "Rien à ignorer : ce chat n'a aucun tour marqué 'unknown' dans le propriétaire en cours d'exécution."
     done: "🗑️ {count} tour(s) perdu(s) ignoré(s) ; ils n'ont pas été relancés. Vos messages enregistrés vont maintenant recevoir une réponse."
   stop:
     stopped_pending: "⚡ Arrêté. L'agent n'avait pas encore commencé — vous pouvez continuer cette session."

@@ -472,7 +472,7 @@ gateway:
     queued: "**排队的后续：** {count}"
     platforms: "**已连接平台：** {platforms}"
   discard:
-    nothing: "没有可丢弃的内容：此聊天没有在重启时丢失的回合。"
+    nothing: "没有可丢弃的内容：此聊天没有运行中所有者内被标记为 'unknown' 的轮次。"
     done: "🗑️ 已丢弃 {count} 个丢失的回合；未重新执行。现在会回复你已保存的消息。"
   stop:
     stopped_pending: "⚡ 已停止。代理尚未启动 — 你可以继续此会话。"

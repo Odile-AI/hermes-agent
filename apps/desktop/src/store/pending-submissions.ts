@@ -104,8 +104,8 @@ function writeEntries(session: string, before: Record<string, PendingSubmission>
   }
 }
 
-// An admission only moves forward: queued -> started -> (unknown after an owner restart) ->
-// retired (gone from the pending set: terminal). Snapshots can arrive out of order (a resume
+// An admission only moves forward: queued -> started -> (unknown when the live owner lost its
+// worker) -> retired (gone from the pending set: terminal). Snapshots can arrive out of order (a resume
 // result racing the live fanout, a replayed session.info), so a receipt weaker than the strongest
 // state already observed for its admission is stale and never repaints the queue.
 const STATUS_RANK: Record<string, number> = { queued: 0, started: 1, unknown: 2, retired: 3 }

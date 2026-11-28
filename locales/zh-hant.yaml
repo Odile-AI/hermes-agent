@@ -472,7 +472,7 @@ gateway:
     queued: "**排隊中的後續：** {count}"
     platforms: "**已連線平台：** {platforms}"
   discard:
-    nothing: "沒有可捨棄的內容：此聊天沒有在重新啟動時遺失的回合。"
+    nothing: "沒有可捨棄的內容：此聊天沒有執行中擁有者內被標記為 'unknown' 的回合。"
     done: "🗑️ 已捨棄 {count} 個遺失的回合；未重新執行。現在會回覆你已儲存的訊息。"
   stop:
     stopped_pending: "⚡ 已停止。代理尚未啟動 — 你可以繼續此工作階段。"

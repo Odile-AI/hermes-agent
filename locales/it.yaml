@@ -472,7 +472,7 @@ gateway:
     queued: "**Follow-up in coda:** {count}"
     platforms: "**Piattaforme connesse:** {platforms}"
   discard:
-    nothing: "Niente da scartare: questa chat non ha turni persi in un riavvio."
+    nothing: "Niente da scartare: questa chat non ha turni contrassegnati 'unknown' nel proprietario in esecuzione."
     done: "🗑️ Scartati {count} turni persi; non sono stati rieseguiti. I tuoi messaggi salvati riceveranno ora risposta."
   stop:
     stopped_pending: "⚡ Fermato. L'agente non era ancora partito — puoi continuare questa sessione."

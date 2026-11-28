@@ -75,9 +75,9 @@ function ownerRouteIsLocal(key: string): boolean {
  * Re-read the owner's pending list for every chat this machine queued owner work in, except the
  * one on screen (its route resume reads it). The queue card of a send queued behind a running turn
  * is otherwise refreshed only when its chat is opened: after a relaunch that lands elsewhere, or an
- * owner restart while the app stays up, a send paused behind a turn the restart lost sat invisible
- * and never ran. Every open edge re-reads: a snapshot from an earlier connection says nothing about
- * what the restarted owner holds.
+ * owner that fences a turn `unknown` while the app stays up, a send paused behind a turn the owner
+ * lost sat invisible and never ran. Every open edge re-reads: a snapshot from an earlier connection
+ * says nothing about what the restarted owner holds.
  *
  * The read is the open path's own `session.resume`. It is a full attach, not a lightweight read: the
  * canonical gateway ignores `omit_messages`, so the reply carries the whole stored transcript and

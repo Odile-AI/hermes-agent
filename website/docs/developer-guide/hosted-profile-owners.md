@@ -50,14 +50,18 @@ clients. Local same-OS-user trust applies to the control sockets.
 
 Startup publishes adapters before hosted recovery. Canonical supervision replaces
 the legacy room driver, avoiding competing leases. Completed retries recover the
-same receipt without new inference. Started work after an owner crash is unknown
-and pauses followers. Retry cannot replay unknown work. The owning user must use
-Discard with the exact room, member, task and hosted generation; canonical unknown
-resolution commits before the source driver's cancellation receipt. Repeating that
-exact discard recovers a lost acknowledgement.
+same receipt without new inference. Retry cannot replay unknown work. Started work
+after an owner crash is settled `interrupted` at that owner's next boot — the
+unclean boot's uniform sweep, never replayed — and the followers queued behind it
+then run in order. A turn fenced `unknown` inside the live owner (a managed worker
+lost mid-turn with the gateway still up, no restart) pauses followers, and the
+owning user must use Discard with the exact room, member, task and hosted
+generation; canonical unknown resolution commits before the source driver's
+cancellation receipt. Repeating that exact discard recovers a lost acknowledgement.
 
 Desktop discovers canonical groups and sends controls to the captured connection,
-profile and room. Unknown work offers confirmed Discard, never Retry. Existing
-renderer-only groups require explicit new canonical-room creation; history is not
-automatically replayed as new work. The canonical workspace currently handles text
-and execution controls; attachment publication remains a separate room capability.
+profile and room. A turn fenced `unknown` inside the live owner offers confirmed
+Discard, never Retry. Existing renderer-only groups require explicit new
+canonical-room creation; history is not automatically replayed as new work. The
+canonical workspace currently handles text and execution controls; attachment
+publication remains a separate room capability.

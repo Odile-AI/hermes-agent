@@ -180,8 +180,9 @@ class GatewayACPAgent(GatewayReplyMixin, acp.Agent):
         """Subscribe a replacement connection to every session this editor holds.
 
         The fresh snapshot carries the new replay epoch/sequence and the authority's current
-        pending rows (a turn lost in the restart is ``unknown`` there, never resubmitted); the
-        editor's borrowed MCP servers are re-attached because a restarted owner has none."""
+        pending rows (a turn the live owner fenced ``unknown`` is ``unknown`` there, never
+        resubmitted); the editor's borrowed MCP servers are re-attached because a restarted owner
+        has none."""
         from hermes_cli.gateway_client import GatewayRPCError
         for session_id in list(self._snapshots):
             params = {"editor": self._editor_mcp[session_id]} if session_id in self._editor_mcp else {}

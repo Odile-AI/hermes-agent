@@ -472,7 +472,7 @@ gateway:
     queued: "**Seguimentos em fila:** {count}"
     platforms: "**Plataformas ligadas:** {platforms}"
   discard:
-    nothing: "Nada para descartar: este chat não tem nenhum turno perdido em uma reinicialização."
+    nothing: "Nada para descartar: este chat não tem nenhum turno marcado como 'unknown' dentro do proprietário em execução."
     done: "🗑️ {count} turno(s) perdido(s) descartado(s); não foram executados novamente. Suas mensagens salvas serão respondidas agora."
   stop:
     stopped_pending: "⚡ Parado. O agente ainda não tinha começado — podes continuar esta sessão."

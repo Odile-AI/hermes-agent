@@ -185,7 +185,7 @@ test('a session.info fanout after a turn refreshes the CAS revision the next mut
   expect(protocol.prepare('session.branch', { session_id: 's' })).toMatchObject({ expected_revision: 5, expected_generation: 2 })
 })
 
-test('acknowledging a turn lost across a restart presents the unknown row\'s own generation', () => {
+test('acknowledging a turn the live owner fenced unknown presents the row\'s own generation', () => {
   const protocol = new CanonicalDesktopProtocol()
   protocol.result('session.resume', { session_id: 's' }, { session_id: 's', stored_session_id: 's', execution_generation: 9, revision: 2,
     pending: [{ admission_id: 'lost', status: 'unknown', execution_generation: 4, text: 'LOST' }, { admission_id: 'next', status: 'queued', execution_generation: null, text: 'NEXT' }] })
