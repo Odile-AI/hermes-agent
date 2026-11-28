@@ -158,9 +158,9 @@ def _authority_store(authority):
 
 
 async def discard_lost_turns(authority, session_id) -> str:
-    """Messaging ``/discard`` (#134889 GW-10): acknowledge every ``unknown`` (lost-in-restart) turn
-    of this chat's FIFO through the owner's fenced ``resolve_unknown``, the path Desktop's Discard,
-    the TUI queue and ``hermes sessions discard`` use. Never replays the input; the saved
+    """Messaging ``/discard`` (#134889 GW-10): acknowledge every ``unknown`` (fenced inside the live
+    owner) turn of this chat's FIFO through the owner's fenced ``resolve_unknown``, the path Desktop's
+    Discard, the TUI queue and ``hermes sessions discard`` use. Never replays the input; the saved
     followers run once it commits."""
     from gateway.session_contract import SessionRef
     from persistence.core.errors import AuthorityRefusal
@@ -270,7 +270,7 @@ class GatewaySessionCommandsMixin:
             old_session_id=old_sid, new_session_id=new_sid)
 
     async def _handle_discard_command(self, event: MessageEvent) -> str:
-        """``/discard``: drop this chat's turn lost in a gateway restart so its queue runs again."""
+        """``/discard``: drop this chat's turn fenced ``unknown`` inside the live owner so its queue runs again."""
         from gateway.session_authorities import active_authority
         if not self._is_user_authorized_for_source(event.source):
             return t("gateway.discard.nothing")

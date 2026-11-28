@@ -241,8 +241,11 @@ listener keeps working.
   Missing, malformed, foreign-profile or mismatched policy/identity fails closed, including preclaim checks;
   historical pre-extension sessions without a receipt are not silently treated as CLI.
 - Never-started queued local inputs resume through the same authority FIFO after bootstrap
-  readiness. Interrupted started inputs become `unknown`, are never replayed, and pause
-  their followers. Reattachment can inspect the unknown snapshot without running it.
+  readiness. Interrupted started inputs are settled `interrupted` by the cold start's boot
+  recovery (`admissions.recover` then the stranded-turn sweep), are never replayed, and then
+  let their followers run. A turn fenced `unknown` inside the RUNNING owner — a lost managed
+  worker — is the other case: it pauses its followers until a person discards it, and
+  reattachment can inspect the unknown snapshot without running it.
 - Compression publication atomically advances the receipt's private `entry.session_id` and
   route alongside the child transcript. The receipt retains its creation `session_id`, policy,
   principal/profile binding, and explicit approved `lineage`. Recovery validates compression

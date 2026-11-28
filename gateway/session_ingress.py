@@ -257,8 +257,9 @@ async def _release_turn_marker(authority, event):
 
 
 def pause_notice(authority, ref, reason):
-    """The committed input stays queued behind a paused FIFO (a turn lost across an owner
-    restart, or a head the preflight refused). Tell the platform user once per pause episode
+    """The committed input stays queued behind a paused FIFO (a turn fenced ``unknown`` inside the
+    running owner, a head the preflight refused, or a restarting runtime). Tell the platform user
+    once per pause episode
     through the ordinary reply path; later messages onto the same pause are admitted silently."""
     live = authority.sessions[ref.session_id]
     if live.pause_notified:

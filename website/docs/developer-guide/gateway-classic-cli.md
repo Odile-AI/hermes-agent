@@ -49,9 +49,10 @@ prints its stored history (`user:` / `assistant:` lines), and the reply is follo
 the `Resume this session with:` block (see Launch options); `-Q` prints the reply
 alone. Exit status is 0 for a completed
 admission, 1 for failed execution/connection, 2 for unsupported frontend options,
-3 for a pending control that requires interactive reattachment or a turn lost in a
-gateway crash (clear it with `hermes sessions discard <id> --yes`), and 130 for a
-keyboard detach. A pending control does not imply cancellation. `-z` no longer
+3 for a pending control that requires interactive reattachment or a turn fenced
+`unknown` inside the running owner (clear it with `hermes sessions discard <id> --yes`;
+an unclean restart settles its own turns at the next start, so a restart leaves nothing
+to discard), and 130 for a keyboard detach. A pending control does not imply cancellation. `-z` no longer
 implicitly bypasses approval policy.
 
 ## Launch options

@@ -59,8 +59,9 @@ remote first-claim adoption of unowned historical transcripts.
 Cross-device attachment also requires a supported, authenticated route to the same
 gateway. Shared operator access does not itself expose a remote listener or add
 OpenAI-compatible API continuation of local sessions. A gateway crash is different
-from a client disconnect: interrupted work becomes `unknown` rather than being
-automatically replayed, and may need resolution before queued followers proceed.
+from a client disconnect: the interrupted turn is never replayed, and the next
+gateway start settles it `interrupted` so the inputs queued behind it then run in
+order. There is nothing left to acknowledge.
 
 ### What Counts Toward Context
 
@@ -525,15 +526,20 @@ hermes sessions rename 20250305_091523_a1b2c3d4 debugging auth flow
 
 If the title is already in use by another session, an error is shown.
 
-### Discard a Turn Lost in a Gateway Crash
+### Discard a Turn Fenced Unknown by the Running Owner
 
-If the gateway stops in the middle of a turn, that turn's outcome is unknown and it is never replayed. It blocks
-the session until you acknowledge it. Interactive `hermes chat --resume <id>` lists it and accepts
+The turn this command serves is fenced `unknown` **inside the running gateway owner** — a
+managed worker lost mid-turn (for example, a worker process that died while its gateway
+stayed up). That turn blocks the session until you acknowledge it. An unclean gateway restart
+does not need it: the next start settles the turn the dead life left behind `interrupted`,
+never replays it, and then runs the inputs queued behind it.
+
+In the live-owner case, interactive `hermes chat --resume <id>` lists the unknown turn and accepts
 `/discard <admission_id>`. A scripted `hermes chat --resume <id> -q` refuses with exit code 3 and submits nothing.
 To clear it from a script:
 
 ```bash
-# Acknowledge every unknown (lost) turn on the session, then continue it
+# Acknowledge every unknown turn fenced inside the running owner, then continue it
 hermes sessions discard 20250305_091523_a1b2c3d4 --yes
 hermes chat --resume 20250305_091523_a1b2c3d4 -q "next question"
 

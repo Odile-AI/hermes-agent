@@ -1,4 +1,4 @@
-"""`hermes sessions discard`: a script can clear a turn lost in a gateway crash without a REPL."""
+"""`hermes sessions discard`: a script can clear a turn fenced ``unknown`` in the running owner without a REPL."""
 import argparse
 import asyncio
 import json

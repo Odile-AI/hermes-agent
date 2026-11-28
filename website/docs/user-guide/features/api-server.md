@@ -630,7 +630,11 @@ an admission ID that does not belong to the path run returns `409 not_found`. Th
 body must contain exactly those two fields, or the server returns `400 invalid_params`.
 
 Hosted-room homes resolve a member's `unknown` run this way on their next poll and
-settle the room task as interrupted ("member gateway restarted"). A room home on an
+settle the room task as interrupted (reported to the room as "member gateway
+restarted"). A member gateway cut off mid-turn now settles that row itself at its next
+boot, so the poll usually reads `cancelled` and posts nothing; the resolve call is
+reached for a run fenced `unknown` inside the member's live owner (a lost managed
+worker, no restart). A room home on an
 older release does not know the `unknown` status and reports a mismatched run status
 until it is upgraded.
 

@@ -67,10 +67,12 @@ async def _discard(args):
 def add_discard_parser(sessions_subparsers) -> None:
     from hermes_cli.subcommands._shared import add_yes_flag
     parser = sessions_subparsers.add_parser(
-        "discard", help="Acknowledge turns lost in a gateway crash (unknown admissions) so the session runs again",
-        description="After a gateway crash mid-turn, the lost turn is fenced 'unknown' and blocks the "
+        "discard", help="Acknowledge a turn fenced 'unknown' inside the running owner so the session runs again",
+        description="A turn fenced 'unknown' inside the running owner (a lost managed worker) pauses the "
             "session: `hermes chat --resume <id> -q` exits 3 until it is acknowledged. This is the "
-            "non-interactive form of `/discard <admission>`. The lost input is not replayed.")
+            "non-interactive form of `/discard <admission>`. An unclean restart needs no discard: the "
+            "next start settles its own lost turns 'interrupted' and the queued inputs then run. The "
+            "lost input is not replayed.")
     parser.add_argument("session", help="Session ID or title")
     parser.add_argument("--admission", action="append", metavar="ID",
         help="Discard only this unknown admission (repeatable; default: every unknown admission)")

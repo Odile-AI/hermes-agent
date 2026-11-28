@@ -165,10 +165,12 @@ API, ACP, cron, Bot Chat). What an existing install sees on its first update:
   is never resent. Records are kept with their final status as evidence.
 - **Work interrupted by the cutover restart is never replayed.** On the first gateway
   start, an input that was mid-turn (`started`) and any managed worker that was running
-  become `unknown`; queued inputs behind it wait. Inspect the session, then acknowledge
-  with `/discard <admission_id>` in `hermes chat` (or the Desktop/TUI equivalent), or from a
-  script with `hermes sessions discard <session> --yes`, before later inputs run. A cron delivery a gateway had claimed but not finished is likewise
-  fenced `unknown` and recorded `delivery_failed`.
+  are settled `interrupted` by boot recovery — on every lane (local conversation, messaging
+  chat and API run) — and the inputs queued behind them then run in order. Nothing blocks
+  and nothing needs acknowledging: `/discard` and `POST /v1/runs/{id}/resolve-unknown`
+  serve a turn fenced `unknown` inside the live owner, which no boot can reach. A cron
+  delivery a gateway had claimed but not finished is likewise fenced `unknown` and
+  recorded `delivery_failed`.
 - **Rolling back is unsupported once the new gateway has written `state.db`.** See
   [Rolling back to an older release](#rolling-back-to-an-older-release).
 
