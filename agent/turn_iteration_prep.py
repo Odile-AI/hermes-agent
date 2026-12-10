@@ -40,8 +40,8 @@ def _anchors_current_turn(messages: Any, idx: Any, user_message: Any) -> bool:
 
 ITERATION_BUDGET_WARNING_TEMPLATE = (
     "[SYSTEM NOTICE — iteration budget checkpoint] You have used {used} of {maximum} "
-    "iterations. Checkpoint durable progress now, then continue the task; do not stop "
-    "solely because of this warning."
+    "iterations. Checkpoint durable progress now, then continue unless the remaining "
+    "budget cannot finish the task in this run."
 )
 
 
@@ -61,7 +61,7 @@ def _maybe_inject_iteration_budget_warning(agent: Any, messages: Any) -> bool:
         and "kanban_complete" in getattr(agent, "valid_tool_names", ())
     )
     if ratio is None and kanban_worker:
-        ratio = 0.9
+        ratio = 0.8
     budget = getattr(agent, "iteration_budget", None)
     if (
         ratio is None
@@ -79,8 +79,9 @@ def _maybe_inject_iteration_budget_warning(agent: Any, messages: Any) -> bool:
         notice += (
             " While tools are still available, call kanban_complete only if all task "
             "requirements are verified, or kanban_request_review if it is ready for "
-            "review; otherwise persist a kanban_comment handoff and "
-            "continue. A diff or commit alone is not completion evidence."
+            "review; otherwise persist a kanban_comment state handoff and call "
+            "kanban_block(kind=\"needs_split\", reason=\"<what remains>\") so the card is "
+            "split instead of re-run from zero. A diff or commit alone is not completion evidence."
         )
     # Only the current tool-result tail is mutable; an older turn may already be cached.
     from agent.context_compressor import _DB_PERSISTED_MARKER
