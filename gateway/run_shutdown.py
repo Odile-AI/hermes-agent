@@ -720,14 +720,19 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
 
     # External drain control: the dashboard writes/removes ``.drain_request.json`` (gateway/drain_control.py);
     # the watcher flips between accepting and refusing NEW turns WITHOUT exiting (reversible).
-    def _enter_external_drain(self) -> None:
-        """Begin external drain: refuse NEW turns (in-flight ones are NOT interrupted). Idempotent."""
+    def _enter_external_drain(self, *, source: str = ".drain_request.json present") -> None:
+        """Begin external drain: refuse NEW turns (in-flight ones are NOT interrupted). Idempotent.
+
+        ``source`` is what the operator's line names: the dashboard's marker, or the shutdown's own
+        hand-out window (``_settle_cron_before_the_hard_drain``), which engages the flag directly and
+        writes no marker file.
+        """
         if self._external_drain_active:
             return
         self._external_drain_active = True
         logger.info(
-            "External drain ENGAGED (.drain_request.json present) — refusing "
-            "new turns; %d in-flight turn(s) will finish. Process stays up.", self._active_work_count(),
+            "External drain ENGAGED (%s) — refusing new turns; "
+            "%d in-flight turn(s) will finish. Process stays up.", source, self._active_work_count(),
         )
         # Persist "draining" so /api/status tracks it; active_agents is read-merged, only state changes.
         self._update_runtime_status("draining")
@@ -735,6 +740,16 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
     def _exit_external_drain(self) -> None:
         """Cancel external drain: re-accept new turns. Idempotent; never resurrects a stopping gateway."""
         if not self._external_drain_active:
+            return
+        if getattr(self, "_external_drain_hold", False):
+            # A shutdown hand-out window owns the flag: the 1 s watcher then finds no marker (the
+            # shutdown wrote none) and would otherwise clear it ~1 s in, re-opening every new-work
+            # gate — cron ``can_dispatch``, platform inbound, slash commands, ``/v1`` fires — for the
+            # rest of the window, whose new work the hard drain then cuts. The hard drain
+            # (``_stop_begin_teardown``) clears the hold and takes over.
+            logger.debug(
+                "External drain still held by the shutdown hand-out window — not releasing."
+            )
             return
         self._external_drain_active = False
         if self._draining or not self._running:
@@ -818,13 +833,95 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
         return True
 
     # Drain / interrupt
+    # A Kanban card attempt is handed back to the board rather than waited out: a dedicated grace
+    # lets a turn that is just finishing settle, and the rest get worker_lost + a reclaim.
+    KANBAN_DRAIN_GRACE_S = 5.0
+    # Room the hard stop keeps of the watchdog leash after the cron hand-out window: the 1 s hard
+    # drain, the post-interrupt grace, the authority settle and adapter/DB teardown.
+    HARD_STOP_RESERVE_S = 70.0
+
     def _drain_work_counts(self) -> tuple:
-        """``(agents, cron, api, deferred, delegations)`` the drain waits on; a managed-worker turn is a chat turn."""
+        """``(agents, cron, api, deferred, delegations)`` the drain waits on.
+
+        A managed-worker turn is a chat turn, except a Kanban card attempt: that one is handed
+        back (``_hand_off_kanban_turns``) instead of draining for ``agent.restart_drain_timeout``,
+        because a card run is re-claimable by design and waiting it out is what left its submitter
+        redialling ``Gateway draining: not_ready`` past its own 180 s patience (ADR-008 §3.5).
+        """
+        from gateway.session_managed_worker import kanban_turn_count
+        managed = max(0, managed_turn_count(self) - kanban_turn_count(self))
         return (
-            self._running_agent_count() + managed_turn_count(self), self._active_cron_job_count(),
+            self._running_agent_count() + managed, self._active_cron_job_count(),
             self._active_api_run_count(), self._active_deferred_agent_worker_count(),
             _active_async_delegation_count(),
         )
+
+    async def _hand_off_kanban_turns(self, timeout: float) -> int:
+        """Bounded grace, then close every in-flight card attempt as a planned loss (ADR-008 §3.5).
+
+        Returns how many attempts this call handed back. A card that settles inside the grace
+        completes normally and is not touched; the rest get the board write and an immediate Stop,
+        so the card returns to its lane while this owner still settles the admission.
+        """
+        from gateway.session_managed_worker import hand_off_kanban_turns, kanban_turn_count
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + min(self.KANBAN_DRAIN_GRACE_S, max(0.0, timeout))
+        while kanban_turn_count(self) and loop.time() < deadline:
+            await asyncio.sleep(0.1)
+        try:
+            closed = await hand_off_kanban_turns(self, self._shutdown_interrupt_reason())
+        except Exception:
+            logger.warning("Kanban hand-off during the drain failed", exc_info=True)
+            return 0
+        if closed:
+            logger.info(
+                "Shutdown: handed off %d in-flight Kanban card attempt(s) as worker_lost — "
+                "the board re-claims them; the drain no longer waits a card run out", closed,
+            )
+        return closed
+
+    async def _settle_cron_before_the_hard_drain(
+        self, timeout: float, leash: float
+    ) -> tuple[float, float]:
+        """Serve in-flight cron/api_server work to completion before the hard drain cuts its clients.
+
+        The hard drain publishes ``state=draining`` and the socket admission then answers a client's
+        next frame with a 1013 close (``gateway/run_api.py``). A Kanban submitter retries that; a
+        cron firer does not — it books the execution ``unknown`` and the run is later recorded
+        ``interrupted`` (measured 2026-11-28, the 03:00 pulse). So a cron/api run that can finish
+        inside the envelope finishes in this hand-out window: reversible external drain (platform
+        inbound, ``/v1`` fires and slash commands refuse new work; the process keeps serving every
+        attached client), then the hard stop takes over.
+
+        Returns ``(drain_budget_left, seconds_spent)``; the budget never drops below 1 second and the
+        window is clamped under the shutdown watchdog's leash, so the hard phase still has its
+        teardown room.
+        """
+        if not (self._active_cron_job_count() or self._active_api_run_count()):
+            return timeout, 0.0
+        # The hold is what keeps this window engaged: the supervised drain watcher polls every second,
+        # finds no marker (this shutdown wrote none) and calls ``_exit_external_drain``, which must not
+        # release the flag until the hard drain takes over (``_stop_begin_teardown`` clears the hold).
+        self._external_drain_hold = True
+        self._enter_external_drain(
+            source="shutdown hand-out window: serving in-flight cron/api_server work")
+        self._update_runtime_status("draining")
+        loop = asyncio.get_running_loop()
+        budget = min(timeout, max(0.0, leash - self.HARD_STOP_RESERVE_S))
+        cron0, api0 = self._active_cron_job_count(), self._active_api_run_count()
+        started = loop.time()
+        while (self._active_cron_job_count() or self._active_api_run_count()) and loop.time() - started < budget:
+            self._update_runtime_status("draining")
+            await asyncio.sleep(0.2)
+        spent = loop.time() - started
+        cron1, api1 = self._active_cron_job_count(), self._active_api_run_count()
+        if spent > 0.2:
+            logger.info(
+                "Shutdown: served %d -> %d cron job(s) and %d -> %d api_server run(s) for %.1fs "
+                "before the hard drain (a run that finished here is not cut off at its socket)",
+                cron0, cron1, api0, api1, spent,
+            )
+        return max(1.0, timeout - spent), spent
 
     async def _drain_active_agents(
         self, timeout: float, cron_timeout: Optional[float] = None
@@ -1731,6 +1828,10 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
         self._running = False
         self._clear_plugin_message_injector()
         self._draining = True
+        # The hard drain owns admission from here (``_draining`` gates every new-work path); the
+        # hand-out window's hold has done its job, and a closed hold is what lets
+        # ``_exit_external_drain`` fall back to its "shutdown takes precedence" branch.
+        self._external_drain_hold = False
         from gateway.run_runtime import drain_gateway_runtime
         await drain_gateway_runtime(self)
         self._mark_api_runs_shutdown_requested()
@@ -1765,6 +1866,9 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
         _pre_drain_keys = await GatewayRunner._mark_running_sessions_resume_pending(
             self, "pre-drain mark_resume_pending"
         )
+        # A card run cannot finish inside the envelope; hand it back before the drain starts so the
+        # board owns the reclaim and this process never waits its turn out (ADR-008 §3.5).
+        await self._hand_off_kanban_turns(timeout)
         _cron_at_start = self._active_cron_job_count()
         _api_at_start = self._active_api_run_count()
         _deferred_at_start = ctx.deferred_count()
@@ -2109,15 +2213,23 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
                 snapshot_fn=lambda: GatewayRunner._shutdown_watchdog_snapshot(self, ctx), exit_code=1,
             )
         try:
-            await GatewayRunner._stop_begin_teardown(self, ctx)
             timeout = effective_stop_drain_timeout(self)
+            # Phase 1 (bounded): in-flight cron/api_server runs that CAN finish do so before the hard
+            # drain publishes ``draining`` and the socket admission cuts their client's next frame.
+            timeout_left, served = await self._settle_cron_before_the_hard_drain(
+                timeout, _effective_watchdog_leash(self))
+            await GatewayRunner._stop_begin_teardown(self, ctx)
+            if served:
+                # Every later budget is measured from the watchdog's own arm time; count the hand-out
+                # window against it, or the leash overruns by its length.
+                ctx.started_at = (ctx.started_at or time.monotonic()) - served
             if timeout < self._restart_drain_timeout:
                 logger.warning(
                     "Shutdown drain capped to %.0fs (configured %.0fs) to fit the live launchd exit "
                     "timeout of %.0fs — launchd SIGKILLs past it",
                     timeout, self._restart_drain_timeout, self._launchd_exit_timeout_s,
                 )
-            await GatewayRunner._stop_drain_active_work(self, timeout, ctx)
+            await GatewayRunner._stop_drain_active_work(self, timeout_left, ctx)
             if ctx.timed_out:
                 await GatewayRunner._stop_interrupt_remaining_work(self, ctx)
             from gateway.run_runtime import settle_gateway_runtime  # within what the leash has left

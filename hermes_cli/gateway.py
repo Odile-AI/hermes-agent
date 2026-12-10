@@ -3970,6 +3970,62 @@ def _running_under_gateway_supervisor() -> bool:
     return is_gateway_supervisor_process()
 
 
+# MainPID of the gateway unit, probed once per process: systemd's answer cannot change for a live
+# process (a unit start is the only way to become its MainPID), and the start path asks before it
+# binds anything. ``None`` = no answer (no user bus, no systemctl, a differently named unit).
+_UNIT_MAINPID: dict[str, object] = {}
+
+
+def _unit_mainpid() -> int | None:
+    """``MainPID`` of ``hermes-gateway.service`` as this user manager reports it, or None.
+
+    None is "unknown", never "0": a caller that reads no answer as "nobody" would treat every
+    launchd/s6/container start as a stray.
+    """
+    if "pid" not in _UNIT_MAINPID:
+        pid: int | None = None
+        try:
+            done = subprocess.run(
+                ["systemctl", "--user", "show", "hermes-gateway.service", "-p", "MainPID", "--value"],
+                capture_output=True, text=True, timeout=10,
+            )
+            if done.returncode == 0 and (done.stdout or "").strip().isdigit():
+                pid = int(done.stdout.strip())
+        except (OSError, subprocess.SubprocessError):
+            pid = None
+        _UNIT_MAINPID["pid"] = pid
+    return _UNIT_MAINPID["pid"]  # type: ignore[return-value]
+
+
+def _parent_comm() -> str:
+    try:
+        return Path(f"/proc/{os.getppid()}/comm").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _gateway_mainpid_is_self(mainpid: int | None = None, parent_comm: str | None = None) -> bool:
+    """True when this process IS the one systemd started for the gateway unit.
+
+    Every worker, cron session and tool shell the gateway spawns inherits ``INVOCATION_ID``, so
+    :func:`_running_under_gateway_supervisor` cannot tell a unit start from a stray ``gateway run``
+    typed inside a supervised process. ADR-008 makes that difference decisive: the unit's own
+    process takes a foreign host owner over, while a stray keeps the attach semantics. Ownership
+    turns on the pid systemd itself names. The parent-command answer covers the first millisecond,
+    before systemd has published the MainPID (``Type=simple`` execs us immediately). ``mainpid`` and
+    ``parent_comm`` are the test seam; both default to the live probe.
+    """
+    if os.name != "posix" or not os.environ.get("INVOCATION_ID"):
+        return False
+    if mainpid is None:
+        mainpid = _unit_mainpid()
+    if isinstance(mainpid, int) and mainpid > 0:
+        return mainpid == os.getpid()
+    if parent_comm is None:
+        parent_comm = _parent_comm()
+    return parent_comm.strip() == "systemd"
+
+
 def host_multiplexer_serving(profile_name: str | None = None):
     """The ONE live host gateway when it serves ``profile_name`` (default: the current profile).
 
@@ -4226,14 +4282,26 @@ def _attach_to_host_gateway_or_guard(force: bool = False, replace: bool = False)
     if decision is not None and decision.outcome == REPLACE_HOST:
         return  # start_gateway replaces the owner; the config guard below must not pre-empt it
     if decision is not None and decision.outcome in (ATTACH, REFUSE):
-        print(decision.message)
         if decision.outcome == REFUSE:
+            print(decision.message)
             code = _host_decision_exit_code(decision)
             # stdout goes to the supervisor's unit log; under launchd a permanent refusal is then
             # mapped to a clean exit and the unit is parked. The profile's own logs (errors.log,
             # WARNING+) are where a parked fleet is diagnosed, so name the verdict and the remedy there.
             logger.warning("gateway run refused (exit %d): %s", code, decision.message)
             sys.exit(code)
+        if _gateway_mainpid_is_self():
+            # The unit's own process. A supervised start is authoritative (ADR-008 §3.3): start_gateway
+            # takes the foreign owner over instead of attaching and parking, so this is not "nothing
+            # to start" — print nothing and exit nothing.
+            return
+        print(decision.message)
+        if os.environ.get("INVOCATION_ID"):
+            # systemd, but not the unit's MainPID: a worker or cron session that inherited the unit's
+            # environment. Park on 0. This used to exit 75 (ATTACH is a "transient" verdict), and
+            # RestartForceExitStatus=75 turned that into the 135-row `Scheduled restart job` storm;
+            # under Restart=on-failure a clean exit is one parked start.
+            sys.exit(0)
         if _running_under_gateway_supervisor():
             sys.exit(_host_decision_exit_code(decision))
         sys.exit(0)
