@@ -53,6 +53,11 @@ STOP_PATH_MODULES = (
     "agent.subagents.resumable", "persistence.sqlite.services", "browser.session",
     "browser.session_cloud", "browser.launcher", "tui_gateway.launch_profile_policy",
     "hermes_cli.update_pause_record", "hermes_cli.plugins_session_env", "agent.terminal_env_registry",
+    # The supervised-takeover / Kanban hand-off stop path (ADR-011 §3.3 row 3): the drain
+    # counts managed and Kanban turns and settles the reservations it hands back, so these
+    # four are stop-path imports too.
+    "agent.managed_worker", "gateway.session_kanban", "gateway.session_managed_worker",
+    "gateway.session_worker_reservation",
 )
 
 
