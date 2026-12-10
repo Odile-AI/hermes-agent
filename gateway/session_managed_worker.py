@@ -190,6 +190,11 @@ class ManagedWorker:
         self.stderr_drain = None
         # Exact secrets this worker was handed; the stderr sink scrubs them besides the patterns.
         self.secrets = []
+        # The admission policy this worker is executing. A Kanban card attempt is identifiable by
+        # its ``kanban_json``: a planned drain hands that attempt back instead of waiting it out.
+        self.policy = None
+        # Set once the drain has written this attempt's ``worker_lost`` + reclaim (idempotence).
+        self.kanban_handed_off = False
 
     def _write_controls(self):
         try:
@@ -603,6 +608,121 @@ async def _settle_lost(authority, row, scope, recording):
         await tracked_write(authority, partial(lose_admission_worker, authority, row, scope))
 
 
+def _kanban_attempts(authority):
+    """``(session_id, worker_or_None, policy)`` for every card attempt this authority is running.
+
+    ``worker`` is None while the turn is still being spawned (``_managed_spawning``): there is no
+    child to signal yet, but the card's run is already the owner's to hand back. The map the drain
+    enumerates is ``authority._managed_policies``, which ``execute_managed`` keeps for exactly the
+    live Kanban attempts (populated before ``@`` expansion, popped when the turn settles).
+    """
+    workers = getattr(authority, '_managed_workers', {}) or {}
+    for sid, policy in list((getattr(authority, '_managed_policies', {}) or {}).items()):
+        if getattr(policy, 'kanban_json', None) is None:
+            continue
+        yield sid, workers.get(sid), policy
+
+
+def kanban_turn_count(runner):
+    """Live Kanban card attempts across every served authority (a subset of ``managed_turn_count``).
+
+    The stop drain subtracts these: a card attempt is handed back (``worker_lost`` + reclaim), not
+    waited out to ``agent.restart_drain_timeout`` — waiting is what left a card's submitter redialling
+    ``Gateway draining: not_ready`` past its own 180 s patience (ADR-008 §3.5).
+    """
+    from gateway.session_authorities import all_authorities
+    return sum(1 for authority in all_authorities(runner) for _sid, _worker, _policy in _kanban_attempts(authority))
+
+
+async def hand_off_kanban_turns(runner, reason, *, write_timeout: float = 10.0,
+                                write_attempts: int = 2) -> int:
+    """Hand every in-flight card attempt back and stop its turn (ADR-008 §3.5).
+
+    The write is the board's: ``worker_lost`` on the run, the run closed ``reclaimed``, the card
+    returned to its source lane with ``consecutive_failures`` reset — so a host restart cannot leave
+    a card owned or block it on the breaker. Only a write that LANDED stops the turn, and only then
+    is the attempt marked ``kanban_handed_off``: a mark set before the write skipped the attempt on
+    every later call, leaving the card owned until the stale-lock sweep. ``record_drain_handoff``
+    answers ``False`` when the write did not land (the row has already moved past the run); that
+    attempt is retried once (``write_attempts``) inside the same bounded call, because the board can
+    be busy while the card is still owned.
+
+    The writes run concurrently under ONE deadline, so N in-flight cards cost the bounded stop at
+    most ``write_timeout`` seconds instead of N × it — a shutdown envelope has no room for N waits.
+    Returns how many attempts this call closed: the number of writes that landed, which is what the
+    drain's INFO line reports.
+    """
+    import logging
+    from gateway.session_kanban import record_drain_handoff
+    from gateway.session_authorities import all_authorities
+    log = logging.getLogger(__name__)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + max(0.0, write_timeout)
+    attempts = [
+        (sid, worker, policy)
+        for authority in all_authorities(runner)
+        for sid, worker, policy in _kanban_attempts(authority)
+    ]
+
+    async def _hand_off_one(sid, worker, policy):
+        """One card's bounded write.
+
+        ``1`` only when a write landed (the attempt is then marked and its turn stopped), else
+        ``0``: an attempt whose write never landed stays unmarked, so a later drain retries it.
+        """
+        if worker is not None and worker.kanban_handed_off:
+            return 0
+        pid, bound = None, False
+        if worker is not None:
+            bound = worker.worker is not None
+            pid = (worker.worker or (worker.process.pid,))[0]
+        landed = False
+        for attempt in range(1, max(1, write_attempts) + 1):
+            left = deadline - loop.time()
+            if left <= 0:
+                break
+            try:
+                landed = bool(await asyncio.wait_for(
+                    asyncio.to_thread(record_drain_handoff, policy, reason, pid=pid, bound=bound),
+                    timeout=left))
+            except asyncio.TimeoutError:
+                # The thread may still be committing: a retry here would race it, so leave the
+                # attempt unmarked and let the next drain call write it.
+                log.warning('Kanban drain hand-off write for %s exceeded the %.1fs deadline',
+                            sid, write_timeout)
+                return 0
+            except Exception:
+                log.warning('Kanban drain hand-off write failed for %s (attempt %d)',
+                            sid, attempt, exc_info=True)
+                landed = False
+            if landed:
+                break
+        if not landed:
+            log.debug('Kanban drain hand-off for %s did not land; the card keeps its run', sid)
+            return 0
+        if worker is not None:
+            worker.kanban_handed_off = True
+            worker.stop_cause = reason
+            try:
+                worker.control({'type': 'stop'})
+            except Exception:
+                # Stop latched the deadline even when the queue was full: the read loop
+                # escalates on the latch alone (``ManagedWorker.next_frame``).
+                log.debug('Kanban drain Stop not queued for %s', sid, exc_info=True)
+        return 1
+
+    results = await asyncio.gather(
+        *(_hand_off_one(sid, worker, policy) for sid, worker, policy in attempts),
+        return_exceptions=True)
+    closed = 0
+    for (sid, _worker, _policy), result in zip(attempts, results):
+        if isinstance(result, BaseException):
+            log.warning('Kanban drain hand-off failed for %s', sid, exc_info=result)
+        else:
+            closed += result
+    return closed
+
+
 async def _spawn_registered_worker(authority, ref, row):
     """Spawn the turn's child and register it for Stops: ``(worker, process)``, or None when the spawn was cancelled (the
     interrupted result is already recorded). The generation stays marked spawning until registration."""
@@ -698,21 +818,37 @@ async def execute_managed(authority, ref, row, policy):
     # This route never passes the inbound prepare step, so the worker would read ``@`` tokens as typed.
     from gateway.session_context_refs import managed_turn_text, refused_turn_result
     _mark_spawning(authority, ref, row)
+    kanban = getattr(policy, 'kanban_json', None) is not None
+    policies = getattr(authority, '_managed_policies', None)
+    if policies is None:
+        policies = authority._managed_policies = {}
+
+    def _forget_policy():
+        # The drain's hand-off enumerates this map; a settled/replaced attempt must leave it.
+        policies.pop(ref.session_id, None)
+
+    if kanban:
+        policies[ref.session_id] = policy
     try:
         text, refusal = await managed_turn_text(authority, row, policy)
     except BaseException:
         authority._managed_spawning.pop(ref.session_id, None)
+        _forget_policy()
         raise
     if refusal is not None:
         authority._managed_spawning.pop(ref.session_id, None)
+        _forget_policy()
         authority.pending_results[row['admission_id']] = {'result': refused_turn_result(row, refusal), 'usage': {}}
         return refusal
     if _stopped_before_spawn(authority, ref, row):
+        _forget_policy()
         return ''
     spawned = await _spawn_registered_worker(authority, ref, row)
     if spawned is None:
+        _forget_policy()
         return ''
     worker, process = spawned
+    worker.policy = policy
     workers = authority._managed_workers
     # A Stop acknowledged during the env/spawn awaits found no worker and was latched for this
     # generation; consume it in the same step that makes the worker reachable to interrupt_managed.
@@ -805,4 +941,5 @@ async def execute_managed(authority, ref, row, policy):
         raise ManagedExecutionUnknown('managed_worker_unknown') from exc
     finally:
         workers.pop(ref.session_id, None)
+        _forget_policy()
         await asyncio.to_thread(worker.close)

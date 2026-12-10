@@ -65,9 +65,15 @@ def preload_stop_path_modules() -> None:
             logger.warning("Stop-path module %s did not import at boot; a stop after an in-place upgrade may "
                            "read it from disk", name, exc_info=True)
 
-async def _start_gateway_replace_existing_instance(existing_pid: int, replace: bool) -> bool:
+async def _start_gateway_replace_existing_instance(existing_pid: int, replace: bool,
+                                                   *, drain_wait_s: float = 10.0) -> bool:
     """Handle a live gateway PID under this HERMES_HOME: replace it (``--replace``) or refuse.
-    Returns False when startup must abort (refused, permission denied, target still alive)."""
+    Returns False when startup must abort (refused, permission denied, target still alive).
+
+    ``drain_wait_s`` is how long SIGTERM gets before SIGKILL. ``--replace`` keeps its 10 s; a
+    supervised takeover passes the gateway's own stop envelope (``agent.restart_drain_timeout``
+    plus the 30 s teardown), because the target is a serving gateway draining in-flight turns.
+    """
     from gateway.run import (_clear_takeover_marker_quiet, _replace_target_belongs_to_other_profile, _wait_for_pid_exit, get_hermes_home, suppress)
     from gateway.status import get_process_start_time, remove_pid_file, terminate_pid
     if not replace:
@@ -132,8 +138,9 @@ async def _start_gateway_replace_existing_instance(existing_pid: int, replace: b
         logger.error("Permission denied killing PID %d. Cannot replace.", existing_pid)
         _clear_takeover_marker_quiet()
         return False
-    # Up to 10s for SIGTERM, then SIGKILL.
-    if not await _wait_for_pid_exit(existing_pid, 20, 0.5):
+    # Up to 10s for SIGTERM, then SIGKILL — or the caller's drain envelope (a supervised takeover
+    # waits for the owner's own drain, which may be running a long turn).
+    if not await _wait_for_pid_exit(existing_pid, max(1, int(drain_wait_s / 0.5)), 0.5):
         logger.warning("Old gateway (PID %d) did not exit after SIGTERM, sending SIGKILL.", existing_pid)
         old_gateway_exited = False
         try:
@@ -170,6 +177,73 @@ async def _start_gateway_replace_existing_instance(existing_pid: int, replace: b
     except Exception:
         logger.debug("Stale scoped lock release for replaced gateway PID %d failed", existing_pid, exc_info=True)
     return True
+
+
+#: The teardown margin the gateway sizes its own stop envelope with (drain + 30 s). A takeover
+#: waits the drained owner out; the sum is clamped below the unit's TimeoutStopSec=420 so a
+#: takeover can never outlive the stop budget of the unit it is starting under.
+TAKEOVER_TEARDOWN_S = 30.0
+TAKEOVER_DRAIN_CEILING_S = 390.0
+
+
+def _takeover_drain_wait_s() -> float:
+    """``agent.restart_drain_timeout`` + the teardown margin, bounded to the unit's stop budget."""
+    drain = 300.0
+    try:
+        from hermes_cli.config import load_config
+        value = ((load_config() or {}).get("agent") or {}).get("restart_drain_timeout")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            drain = max(0.0, float(value))
+    except Exception:
+        logger.debug("Could not read agent.restart_drain_timeout; using 300 s", exc_info=True)
+    return min(drain, TAKEOVER_DRAIN_CEILING_S) + TAKEOVER_TEARDOWN_S
+
+
+def _refuse_supervised_takeover(existing_pid: Optional[int], why: str) -> None:
+    """Park the unit on 78: an owner this home cannot prove is never signalled (ADR-008 §3.3).
+
+    Exit 1 here was the second half of the restart storm (``gateway/run_bootstrap.py:807-809`` →
+    ``hermes_cli/gateway.py:4545-4547``): a live lock held with no usable pid record relaunched
+    every ``RestartSec``. 78 is the unit's ``RestartPreventExitStatus``: MainPID 0, one gateway
+    still serving, one named reason in the journal, no loop.
+    """
+    from gateway.restart import GATEWAY_FATAL_CONFIG_EXIT_CODE
+    from gateway.status import _get_pid_path, write_runtime_status
+    holder = f"PID {existing_pid} " if existing_pid else "The lock holder "
+    message = (
+        f"gateway_takeover_refused: {holder}holds this home's gateway lock and cannot be proved "
+        f"ours ({why}). It was not signalled. The unit parks (MainPID 0) and the existing gateway "
+        f"keeps serving. Remedy: `hermes gateway stop`, or remove the stale PID record "
+        f"{_get_pid_path()}, then start the unit again.")
+    logger.error("%s", message)
+    print(f"\n❌ {message}\n")
+    # On disk BEFORE the exit: `_exit_after_graceful_shutdown()` os._exit()s without flushing the
+    # queued runtime-status writer, so a fire-and-forget stamp can lose the verdict the parked
+    # unit is diagnosed by (same rule as the ownership refusal in the replace path).
+    try:
+        write_runtime_status(
+            gateway_state="startup_failed", exit_reason="gateway_takeover_refused", wait_timeout=5.0)
+    except Exception:
+        logger.debug("Could not stamp runtime status after the takeover refusal", exc_info=True)
+    raise SystemExit(GATEWAY_FATAL_CONFIG_EXIT_CODE)
+
+
+async def _start_gateway_take_over_host(existing_pid: int, *, drain_wait_s: Optional[float] = None) -> None:
+    """A supervised start takes the host over instead of attaching (ADR-008 §3.3).
+
+    The handover is what ``--replace`` does, without the flag, so the unit's command stays inside
+    the CLI's identity allowlist: prove the target with the fail-closed pid-record rule, write the
+    takeover marker (the old owner exits 0, not 1), SIGTERM it, let its own drain run inside the
+    330 s envelope, SIGKILL if it is still alive, then reap its children and drop its pid file.
+    The caller claims the host lock and serves. An unprovable target exits 78, never 1.
+    """
+    wait_s = _takeover_drain_wait_s() if drain_wait_s is None else drain_wait_s
+    logger.info(
+        "Supervised gateway start: taking the host over from PID %d (SIGTERM drain wait %.0fs).",
+        existing_pid, wait_s)
+    if await _start_gateway_replace_existing_instance(existing_pid, True, drain_wait_s=wait_s):
+        return
+    _refuse_supervised_takeover(existing_pid, "the ownership proof or the exit handshake failed")
 
 
 def _start_gateway_configure_logging(verbosity: Optional[int]) -> None:
@@ -742,6 +816,12 @@ def _start_gateway_reserve_profiles(profile_homes) -> bool:
         _reserve_waiting_out_browse_reconcile(process_ownership, homes)
     except OwnershipConflict as exc:
         logger.error("Cannot reserve gateway profiles: %s", exc)
+        from hermes_cli.gateway import _gateway_mainpid_is_self
+        if _gateway_mainpid_is_self():
+            # The unit's own start met a lock it cannot adopt: state F′ (a live holder with no
+            # provable pid record), or a lost race whose winner never published. Park at 78 instead
+            # of exiting 1 into a `Scheduled restart job` every RestartSec (ADR-008 §3.3, §4).
+            _refuse_supervised_takeover(None, f"the home lock is held: {exc}")
         # A named profile that the LIVE default multiplexer already serves is a configuration
         # verdict (gateway.multiplex_profiles), not a transient fault: exit EX_CONFIG so systemd's
         # RestartPreventExitStatus=78 parks the unit instead of restart-looping (#51228, #97120).
@@ -761,6 +841,31 @@ def _start_gateway_reserve_profiles(profile_homes) -> bool:
         logger.error("Cannot reserve gateway profiles: %s", exc)
         return False
     return True
+
+
+async def _host_attach_or_takeover(replace: bool, force: bool = False) -> Optional[bool]:
+    """The host-owner decision, with the unit's own start taking the host over (ADR-008 §3.3).
+
+    A foreign pid that serves this profile makes a plain start ATTACH and exit, which is right for
+    a console invocation and wrong for the unit: the unit is the host's only supervisor, so its own
+    process proves the owner with ``--replace``'s fail-closed rule, drains it and takes the host.
+    Everything else — no owner, an unserved owner, ``--replace``, ``--force`` — is the upstream
+    decision unchanged.
+    """
+    from hermes_cli.gateway import _gateway_mainpid_is_self
+    from gateway.run import _host_attach_or_none, get_hermes_home
+    if not force and _gateway_mainpid_is_self():
+        from gateway.host_attach import ATTACH, decide
+        decision = None
+        try:
+            decision = decide(get_hermes_home(), replace=replace)
+        except Exception:
+            logger.debug("Host owner probe failed; using the upstream decision", exc_info=True)
+        if decision is not None and decision.outcome == ATTACH and decision.owner is not None:
+            print(decision.message)
+            await _start_gateway_take_over_host(decision.owner.pid)
+            return None
+    return await _host_attach_or_none(replace, force)
 
 
 def _start_gateway_install_signal_handlers(loop, shutdown_signal_handler, restart_signal_handler) -> None:
@@ -974,17 +1079,24 @@ async def _start_gateway_runtime(config: Optional[GatewayConfig] = None, replace
             resolved_config = _reload_config_keeping_multiplex_verdict(resolved_config)
 
     # Multiplex-only: the ONE host gateway decides first. Attach to it, make it serve this profile,
-    # replace it (--replace) or refuse — before anything below binds a port or claims a PID file.
-    _host_decision = await _host_attach_or_none(replace, force)
+    # take it over (the unit's own start, ADR-008 §3.3) or refuse — before anything below binds a
+    # port or claims a PID file.
+    _host_decision = await _host_attach_or_takeover(replace, force)
     if _host_decision is not None:
         return _host_decision
 
     # Duplicate-instance guard scoped to HERMES_HOME (the host record is absent or unusable here).
     from gateway.status import get_running_pid
     existing_pid = get_running_pid()
-    if (existing_pid is not None and existing_pid != os.getpid()
-            and not await _start_gateway_replace_existing_instance(existing_pid, replace)):
-        return False
+    if existing_pid is not None and existing_pid != os.getpid():
+        from hermes_cli.gateway import _gateway_mainpid_is_self
+        if _gateway_mainpid_is_self():
+            # State F/F′: a live pid under this home holds the lock but published no host record
+            # this start could attach to. The unit's process takes it over (or parks at 78); the
+            # old exit 1 here was a `Scheduled restart job` every five seconds.
+            await _start_gateway_take_over_host(existing_pid)
+        elif not await _start_gateway_replace_existing_instance(existing_pid, replace):
+            return False
 
     from gateway.status import remove_pid_file, release_gateway_runtime_lock
     if not _start_gateway_reserve_profiles(profile_homes):
