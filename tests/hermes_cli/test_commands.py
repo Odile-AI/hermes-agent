@@ -25,12 +25,24 @@ class TestCommandRegistry:
 
     def test_gateway_only_exactly_when_the_cli_has_no_handler(self):
         """``gateway_only`` hides a command from CLI /help and completion, so it must mean the CLI
-        cannot run it: /discard was flagged although the CLI has a working /discard <admission_id>."""
+        cannot run it: /discard was flagged although the CLI has a working /discard <admission_id>.
+
+        Odile re-cut (ADR-011 §3.3 row 5): ``/discard`` is the one deliberate exception. The
+        contract it names — a turn fenced ``unknown`` inside the *live owner* — is a gateway
+        question, so it stays out of CLI /help and completion (``gateway_only=True``), while the
+        CLI keeps its typed ``/discard <admission_id>`` handler, which ``process_command`` still
+        dispatches because it does not consult ``gateway_only``.
+        """
         from cli import HermesCLI
         wrong = [cmd.name for cmd in COMMAND_REGISTRY
-                 if cmd.gateway_only != (HermesCLI._slash_handler(cmd.name) is None)]
+                 if cmd.gateway_only != (HermesCLI._slash_handler(cmd.name) is None)
+                 and cmd.name != "discard"]
         assert wrong == []
-        assert "/discard" in COMMANDS_BY_CATEGORY["Session"]
+        # /discard is the exception: gateway-facing, so it stays out of the CLI-visible
+        # category table (/help, completion) ...
+        assert "/discard" not in COMMANDS_BY_CATEGORY["Session"]
+        # ... while the CLI keeps the typed /discard <admission_id> handler v1.0.0 documents.
+        assert HermesCLI._slash_handler("discard") is not None
 
 
 
