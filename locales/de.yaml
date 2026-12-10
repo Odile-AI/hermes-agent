@@ -477,7 +477,7 @@ gateway:
     queued: "**Wartende Folgenachrichten:** {count}"
     platforms: "**Verbundene Plattformen:** {platforms}"
   discard:
-    nothing: "Nichts zu verwerfen: In diesem Chat ging bei einem Neustart kein Turn verloren."
+    nothing: "Nichts zu verwerfen: In diesem Chat ist kein Turn innerhalb des laufenden Besitzers als 'unknown' markiert."
     done: "🗑️ {count} verlorene(n) Turn(s) verworfen; sie wurden nicht erneut ausgeführt. Deine gespeicherten Nachrichten werden jetzt beantwortet."
   stop:
     stopped_pending: "⚡ Gestoppt. Der Agent hatte noch nicht begonnen — Sie können diese Sitzung fortsetzen."
@@ -1564,7 +1564,7 @@ slash:
   stop:
     description: "Laufenden Durchgang unterbrechen und Hintergrund-Subagenten und -Prozesse dieser Sitzung stoppen"
   discard:
-    description: "Einen beim Neustart von Hermes verlorenen Turn verwerfen, damit die Warteschlange dieses Chats weiterläuft"
+    description: "Einen im laufenden Besitzer als 'unknown' markierten Turn bestätigen, damit die Warteschlange dieses Chats weiterläuft"
   pause:
     description: "Neue Arbeit global pausieren (Notstopp); '/pause off' setzt fort"
   deny:

@@ -230,7 +230,8 @@ async def run_command(view, command, rest):
 def help_text():
     from gateway.session_commands import _READ_COMMANDS
     reports = " ".join(f"/{name}" for name in sorted(_READ_COMMANDS - {"help"}))
-    return ("/stop, /approve <id> <choice>, /answer <id> <text>, /discard <admission_id> (turn lost during "
-            "restart), /yolo [on|off], /quit (detach). /branch [title], /model <model> [--provider name], "
+    return ("/stop, /approve <id> <choice>, /answer <id> <text>, /discard <admission_id> (turn fenced "
+            "'unknown' inside the running owner), /yolo [on|off], /quit (detach). /branch [title], "
+            "/model <model> [--provider name], "
             "/compress [here [N] | <focus>] [--preview]. /title [name], /undo [N], /retry, /new [title] "
             f"(/reset), /usage, /tools.\nReports run by the gateway: {reports}.\nParity table: {PARITY_DOC}")

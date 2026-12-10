@@ -102,15 +102,18 @@ async def test_local_lineage_transitions_preserve_owner_or_roll_back(tmp_path, m
     assert create_local_session(recovered, actor, params) == ref
     policy = third.adapters[Platform.LOCAL].policies[live.source.chat_id]
     assert policy.cwd == params['cwd'] and policy.source == params['source']
-    # An interrupted claim remains owned by the logical conversation, even after another rotation.
+    # An interrupted claim stays owned by the logical conversation, even after another rotation: the
+    # next boot settles it interrupted (never replayed), so the rotation leaves one terminal row and
+    # an empty FIFO, not a paused one.
     claimed = recovered.persistence.admissions.claim(epoch=recovered.epoch, session_id=ref.session_id)
     compress(reset.session_id, 'compressed-again')
     fourth = runner()
     restarted = await initialize_session_authority(fourth, profile_id='fixture', instance_id='fourth')
-    assert restarted.persistence.admissions.get(admission_id=claimed.admission_id).status == 'unknown'
-    with pytest.raises(AuthorityRefusal, match='unknown_execution'):
-        restarted.persistence.admissions.claim(epoch=restarted.epoch, session_id=ref.session_id)
-    assert len(restarted.persistence.admissions.list(session_id=ref.session_id)) == 1
+    settled = restarted.persistence.admissions.get(admission_id=claimed.admission_id)
+    assert (settled.status, settled.outcome) == ('terminal', 'interrupted'), settled
+    assert restarted.persistence.admissions.claim(epoch=restarted.epoch, session_id=ref.session_id) is None
+    assert restarted.persistence.admissions.list(session_id=ref.session_id) == []
+    assert len(restarted.persistence.admissions.list(session_id=ref.session_id, pending_only=False)) == 1
     receipt = json.loads(db.state_meta.get(policy_key(ref.session_id)))
     db.state_meta.set(policy_key(ref.session_id), json.dumps(dict(receipt, profile_id='foreign')))
     with pytest.raises(AuthorityRefusal, match='storage_unavailable'):

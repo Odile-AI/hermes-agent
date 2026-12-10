@@ -25,8 +25,8 @@ const connectionAt = (wsUrl: string) => ({ mode: 'local', wsUrl }) as HermesConn
 const row = (id: string, extra: Partial<SessionInfo> = {}): SessionInfo =>
   ({ id, message_count: 4, source: 'desktop', started_at: 0, title: id, ...extra }) as SessionInfo
 
-// The owner's list after a restart cut the running turn: the turn is `unknown` (only Discard
-// resolves it) and the send queued behind it waits.
+// The owner's list after the running owner lost the turn's worker: the turn is `unknown` (only
+// Discard resolves it) and the send queued behind it waits.
 const pausedSnapshot = [
   { admission_id: 'lost-turn', status: 'unknown', user: 'HOLD running turn', execution_generation: 1 },
   { admission_id: 'queued-send', status: 'queued', user: 'queued after hold' }
@@ -46,7 +46,7 @@ afterEach(() => {
   $selectedStoredSessionId.set(null)
 })
 
-it('a chat whose queue is paused behind a turn lost in a restart needs the user, unless its turn runs again', () => {
+it('a chat whose queue is paused behind a turn the live owner fenced unknown needs the user, unless its turn runs again', () => {
   setSessions([row('beta', { unread: true }), row('alpha')])
   reconcilePendingSubmissions('beta', pausedSnapshot)
 

@@ -233,7 +233,9 @@ export const $sessionDotStateById = computed(
     // subagents are still running — gets its own distinct pulsing violet state
     // (outranking passive shell background processes and yielding to `working`).
     claim(delegating, 'delegating')
-    // never finished must not read as finished-unread. A turn actually running speaks over it.
+    // A queue paused behind a turn fenced unknown inside the running owner waits on the user's
+    // Discard, and a turn that never finished must not read as finished-unread. A turn actually
+    // running speaks over it.
     claim(paused, 'needs-input')
     claim(working, 'working')
 

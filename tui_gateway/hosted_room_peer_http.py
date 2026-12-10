@@ -582,9 +582,10 @@ class PeerRunsHTTPClient:
         return status
 
     def _resolve_unknown(self, record: Mapping[str, Any], full: Mapping[str, Any], grant: str) -> dict[str, Any]:
-        """A member gateway that restarted mid-turn reports the run ``unknown`` and holds its later
-        turns behind it. The room cannot resume that lost execution: acknowledge exactly the polled
-        admission (``stop`` grant; an exact retry replays the receipt) and settle it interrupted."""
+        """A member's run fenced ``unknown`` inside its live owner (a lost managed worker; an unclean
+        restart settles itself at the member's next boot) holds the member's later turns behind it.
+        The room cannot resume that lost execution: acknowledge exactly the polled admission (``stop``
+        grant; an exact retry replays the receipt) and settle it interrupted."""
         self._request(_run_path(record, "resolve-unknown"), method="POST", room_grant=grant, body={
             "admission_id": full.get("admission_id"), "execution_generation": full.get("execution_generation")})
         return {"run_id": full["run_id"], "status": "interrupted", "error": "member gateway restarted"}

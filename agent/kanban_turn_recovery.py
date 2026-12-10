@@ -16,9 +16,10 @@ is booked honestly instead of masquerading as a clean exit.
 Retry authority is POSITIVE and TYPED — never inferred from an outcome shape:
 
 * only a ``failed`` turn whose classifier marked the failure ``retryable`` is
-  eligible, and quota/billing walls are left to the dispatcher's
-  cooldown/breaker accounting (``KANBAN_RATE_LIMIT_EXIT_CODE``, see
-  ``hermes_cli/cli_single_query.py::_single_query_exit_code``);
+  eligible, and quota/billing walls are left to the dispatcher — a 429 wall is
+  requeued on the cooldown (``KANBAN_RATE_LIMIT_EXIT_CODE``), a billing wall
+  exits 1 and is counted by the breaker (D-944.1) — see
+  ``hermes_cli/cli_single_query.py::_single_query_exit_code``;
 * ``interrupted=True`` is never retried (the interrupt was persisted and
   cleared by ``agent/turn_recovery.py::abort_turn_on_interrupt`` — re-entering
   the model would resurrect explicitly cancelled work);
@@ -60,11 +61,13 @@ RECOVERY_DELAYS_SECONDS: tuple[float, ...] = (15.0, 45.0, 90.0)
 
 #: Failure reasons that must NOT be retried in place: quota walls and billing
 #: blocks need the dispatcher's cooldown/breaker accounting, not another call.
-#: Aligned with the exit side of main's ``cli._TRANSIENT_PROVIDER_REASONS``
-#: (which also releases ``timeout`` / ``overloaded`` / ``server_error`` runs as
-#: neutral 75s AFTER in-place recovery has been exhausted). The two sets answer
-#: different questions: this one says who may re-enter the model here; main's
-#: says how the process exit is booked.
+#: ``billing`` is here because no in-place turn outlasts a permanent 402, and
+#: the dispatcher's breaker owns it (D-944.1) — the exit side no longer books it
+#: neutral, so this set is NOT aligned with ``cli._TRANSIENT_PROVIDER_REASONS``.
+#: ``timeout`` / ``overloaded`` / ``server_error`` are released as neutral 75s by
+#: the exit side AFTER in-place recovery has been exhausted: the two sets answer
+#: different questions — this one says who may re-enter the model here, the exit
+#: side says how the process exit is booked.
 _NON_RECOVERABLE_REASONS = frozenset({
     FailoverReason.rate_limit.value,
     FailoverReason.billing.value,

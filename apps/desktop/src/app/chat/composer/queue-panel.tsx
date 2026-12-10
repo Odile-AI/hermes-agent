@@ -15,8 +15,9 @@ interface QueuePanelProps {
   editingId: null | string
   entries: QueuedPromptEntry[]
   onDelete: (id: string) => void
-  /** Acknowledge a turn the gateway lost across a restart (`unknown` row) so
-   *  the queued turns behind it flow again. Absent on non-canonical hosts. */
+  /** Acknowledge a turn the live owner fenced `unknown` (a lost managed worker,
+   *  no restart) so the queued turns behind it flow again. Absent on
+   *  non-canonical hosts. */
   onDiscardLost?: (id: string) => void
   onEdit: (entry: QueuedPromptEntry) => void
   /** Lift a park (explicit Stop/Esc halt) and let the queue flow again. */
@@ -84,8 +85,8 @@ export function QueuePanel({
       Boolean(onSteerNow) &&
       (entry.serverStatus ? Boolean(entry.serverControls?.includes('steer')) : isSteerableEntry(entry))
 
-    // The owner died mid-turn and recovered this row as `unknown`: the
-    // FIFO behind it is paused until someone acknowledges the loss.
+    // The live owner fenced this row `unknown` mid-turn (a lost managed
+    // worker): the FIFO behind it is paused until someone acknowledges it.
     const lost = entry.serverStatus === 'unknown'
     const preview = entryPreview(entry, c)
     const canExpand = shouldOfferExpandedPreview(preview)

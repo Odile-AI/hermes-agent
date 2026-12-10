@@ -412,7 +412,7 @@ _SLACK_RESERVED_COMMANDS = frozenset({
 _SLACK_VIA_HERMES_ONLY = frozenset({
     "billing", "moa", "debug", "init", "version", "diff", "update",
     "refine", "review", "pause", "whoami", "platforms", "insights", "login",
-    # Recovery-only, after a restart lost a turn: `/hermes discard` reaches it.
+    # Recovery-only, after a lost worker fenced a turn `unknown`: `/hermes discard` reaches it.
     "discard",
     # One-time answer to the low-disk prompt; `/hermes autoprune on` reaches it.
     "autoprune"})

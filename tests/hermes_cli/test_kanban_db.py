@@ -470,6 +470,45 @@ def test_respawn_guard_defers_rate_limited_within_cooldown(
 
 
 @pytest.mark.parametrize(
+    "outcome, expected",
+    [
+        # A dead run that is neither a crash nor a handoff: its stamp is the diagnosis.
+        ("timed_out", "blocker_auth"),
+        # A crash's persisted text is the worker's last output — context, not a
+        # diagnosis (pre-existing rule, #117097): never parks.
+        ("crashed", None),
+        # A successful handoff supersedes every older stamp (D-944.2): the latest run
+        # finished the phase, so the quota/auth text describes a run that is over.
+        ("completed", None),
+        ("review_requested", None),
+        ("changes_requested", None),
+    ],
+)
+def test_respawn_guard_ignores_stamp_older_than_a_successful_handoff(
+    kanban_home, monkeypatch, outcome, expected,
+):
+    """The blocker branch reads ``last_failure_error`` as the LATEST run's diagnosis. When
+    the latest run ended in a successful handoff it is an older run's text, and trusting it
+    parks a healthy card forever (D-944.2) — the reader applies its own freshness rule."""
+    monkeypatch.setenv("HERMES_KANBAN_RATE_LIMIT_COOLDOWN_SECONDS", "0")
+    now = 5_000_000
+
+    with kbc.connect() as conn:
+        tid = kb.create_task(conn, title=f"stale-{outcome}", assignee="a")
+        with kb.write_txn(conn):
+            conn.execute(
+                "INSERT INTO task_runs (task_id, profile, status, outcome, started_at, ended_at) "
+                "VALUES (?, 'a', ?, ?, ?, ?)",
+                (tid, outcome, outcome, now, now),
+            )
+            conn.execute(
+                "UPDATE tasks SET status = 'ready', last_failure_error = ? WHERE id = ?",
+                ("401 authentication error from provider", tid),
+            )
+        assert kbd.check_respawn_guard(conn, tid) == expected
+
+
+@pytest.mark.parametrize(
     "error_text, expected",
     [
         # Worker progress prose talking about *writing*, not an auth failure

@@ -34,7 +34,7 @@ def _quoted(row, fallback):
     return f'    "{preview}"' if preview else f"    ({fallback} {row['admission_id']})"
 
 
-_UNKNOWN_OUTCOME = ("Hermes couldn't confirm how this turn ended (usually because it restarted mid-turn). "
+_UNKNOWN_OUTCOME = ("Hermes couldn't confirm how this turn ended (usually because the worker running it was lost). "
                     "Resume this session and use the /discard <id> command it shows to drop the turn. "
                     "Don't send the same message again until you've checked.")
 
@@ -54,7 +54,7 @@ def pending_lines(pending, *, interactive=True):
     lines = []
     if len(lost) == 1:
         lines.append("⏸ This chat is paused. Hermes couldn't confirm how the last turn ended "
-                     "(usually because it restarted mid-turn):")
+                     "(usually because the worker running it was lost):")
         if _pending_preview(lost[0].get("text")):
             lines.append(_quoted(lost[0], "lost turn"))
         lines.append("  Hermes won't re-run it by itself, since it may already have done part of the work.")
@@ -62,7 +62,7 @@ def pending_lines(pending, *, interactive=True):
             lines += ["  To drop it and continue, type:", f"/discard {lost[0]['admission_id']}"]
     elif lost:
         lines.append(f"⏸ This chat is paused. Hermes couldn't confirm how {len(lost)} turns ended "
-                     "(usually because it restarted mid-turn):")
+                     "(usually because the worker running it was lost):")
         lines.append("  Hermes won't re-run them by itself, since they may already have done part of the work.")
         if interactive:
             lines.append("  To continue, drop each one with the /discard line under it:")
@@ -81,7 +81,7 @@ def pending_lines(pending, *, interactive=True):
 
 def lost_admission(snapshot, admission_id):
     """``/discard``'s row: the resume snapshot is the only source of the generation the authority
-    stamped on a turn lost across an owner restart."""
+    stamped on a turn fenced ``unknown`` in the live owner."""
     lost = next((row for row in snapshot.get("pending", [])
                  if row["admission_id"] == admission_id and row["status"] == "unknown"), None)
     if lost is None:

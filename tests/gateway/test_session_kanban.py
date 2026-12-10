@@ -56,8 +56,15 @@ def test_claim_freezes_task_policy_and_rejects_forgery(tmp_path, monkeypatch):
         build_policy({'source': 'kanban', 'cwd': str(workspace)}, config)
 
 
-@pytest.mark.parametrize('mode', ['complete', 'timeout', 'rate_limit', 'billing', 'crash'])
+@pytest.mark.parametrize('mode', ['complete', 'timeout', 'rate_limit',
+    pytest.param('billing', id='billing-wall-429-insufficient-quota'), 'crash'])
 def test_real_dispatcher_lifecycle(tmp_path, mode):
+    """Drive the shipped dispatcher through one provider reply.
+
+    The ``billing`` row serves a permanent credit wall as HTTP 429
+    ``insufficient_quota``; D-944 books the error classifier's ``billing`` verdict, not the
+    429 status: the worker exits 1, the death counts, and a second one parks the card.
+    """
     import os
     import subprocess
     import sys
@@ -70,6 +77,9 @@ def test_real_dispatcher_lifecycle(tmp_path, mode):
     assert result.returncode == 0, result.stdout + result.stderr
     receipt = json.loads((tmp_path / 'state' / 'receipt.json').read_text())
     print(json.dumps(receipt))
+    if mode == 'billing':
+        assert receipt['task_status'] == 'ready' and receipt['second_status'] == 'blocked'
+        return
     if mode != 'complete':
         assert receipt['task_status'] == 'ready'
         return

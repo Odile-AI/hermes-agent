@@ -1,4 +1,16 @@
-"""SIGKILL recovery exercises authenticated HTTP on ordinary fresh daemons."""
+"""SIGKILL recovery exercises authenticated HTTP on ordinary fresh daemons.
+
+Contract re-cut for card ``t_36928a0a``: the unclean boot settles a run a dead life left
+``interrupted`` (``gateway/session_stranded_unknown.py``), so this test no longer pins
+"``unknown`` until a person resolves it". It pins the replacement, deliberately:
+
+- the killed run's row is ``terminal``/``interrupted`` at the restart, never ``unknown``;
+- ``GET /v1/runs/{id}`` reports it ``cancelled`` (``interrupted`` is terminal) instead of ``unknown``;
+- the message queued behind it runs at the boot — the wedge is gone — exactly once;
+- an exact retry under the SAME ``Idempotency-Key`` still answers ``409 unknown_execution`` and
+  never reaches the model (the model saw ``BLOCK_STARTED`` once), because a request whose earlier
+  attempt may have executed is never re-run.
+"""
 import asyncio
 from http.server import ThreadingHTTPServer
 import json
@@ -45,6 +57,22 @@ def test_api_crash_queue_and_identified_result_retry(tmp_path):
             return {('chat:' + rid.rsplit(':', 1)[1] if rid.startswith('chat:') else rid): status
                     for rid, status in db.execute('SELECT request_id,status FROM session_admissions')}
 
+    def outcome(key):
+        """``(status, outcome)`` of the admission behind one client key — the settled verdict."""
+        with sqlite3.connect(f'file:{home / "state.db"}?mode=ro', uri=True) as db:
+            for rid, status, result in db.execute('SELECT request_id,status,outcome FROM session_admissions'):
+                if ('chat:' + rid.rsplit(':', 1)[1] if rid.startswith('chat:') else rid) == key:
+                    return (status, result)
+            return None
+
+    def durable_run_id(key):
+        """The stored request id for one client key: the id ``/v1/runs/{id}`` is addressed by."""
+        with sqlite3.connect(f'file:{home / "state.db"}?mode=ro', uri=True) as db:
+            for rid, in db.execute('SELECT request_id FROM session_admissions'):
+                if ('chat:' + rid.rsplit(':', 1)[1] if rid.startswith('chat:') else rid) == key:
+                    return rid
+            return None
+
     async def run(client, name, text, session):
         async with client.post(url + '/runs', json={'input': text, 'session_id': session},
                                headers={'Idempotency-Key': name}) as response:
@@ -80,7 +108,17 @@ def test_api_crash_queue_and_identified_result_retry(tmp_path):
         async with aiohttp.ClientSession(headers=headers, timeout=aiohttp.ClientTimeout(total=8)) as client:
             await async_wait_until(lambda: rows()[runs['safe']] == 'terminal', timeout=20, interval=.05,
                                    what='the recovered safe run to settle')
-            assert rows()[runs['started']] == 'unknown' and rows()[runs['follower']] == 'queued', rows()
+            # Card t_36928a0a: the unclean boot settled what the dead life left. The killed run is
+            # terminal/interrupted (never `unknown`), and the message queued behind it runs at the
+            # boot — the wedge this test used to pin is gone.
+            assert outcome(runs['started']) == ('terminal', 'interrupted'), outcome(runs['started'])
+            await async_wait_until(lambda: rows()[runs['follower']] == 'terminal', timeout=20, interval=.05,
+                                   what='the follower queued behind the killed run to run')
+            async with client.get(url + '/runs/' + durable_run_id(runs['started'])) as response:
+                settled = await response.json()
+            assert settled['status'] == 'cancelled', settled
+            # The same request under the same Idempotency-Key is still never re-run: the store
+            # holds the key's claim with no answer, so the retry is refused, not despatched.
             async with client.post(url + '/chat/completions',
                 json={'messages': [{'role': 'user', 'content': 'BLOCK_STARTED'}]},
                 headers={'X-Hermes-Session-Id': 'unknown', 'Idempotency-Key': 'started'}) as response:
@@ -115,7 +153,10 @@ def test_api_crash_queue_and_identified_result_retry(tmp_path):
         texts = [next((m.get('content', '') for m in reversed(req['messages']) if m['role'] == 'user'), '') for req in peer.requests]
         assert sum('SAFE_QUEUE' in str(t) for t in texts) == 1, texts
         assert sum('RESULT_ONCE' in str(t) for t in texts) == 1, texts
-        assert texts.count('BLOCK_STARTED') == 1 and not any('NEVER_REPLAY' in str(t) for t in texts), texts
+        # The lost head reached the model once (before the cut) and never again; the follower that
+        # was queued behind it ran once, at the boot that settled the head.
+        assert texts.count('BLOCK_STARTED') == 1, texts
+        assert sum('NEVER_REPLAY' in str(t) for t in texts) == 1, texts
         assert epochs == sorted(set(epochs)) and len(set(pids)) == 3
         print(json.dumps({'pids': pids, 'epochs': epochs, 'rows': rows(), 'inference_texts': texts}))
     finally:

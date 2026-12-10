@@ -1,9 +1,10 @@
-"""``hermes sessions discard``: acknowledge a turn lost across a gateway crash, without a REPL.
+"""``hermes sessions discard``: acknowledge a turn fenced ``unknown``, without a REPL.
 
-After an owner restart mid-turn, the session's ``started`` admission is fenced ``unknown`` and
-everything queued behind it waits. A finite ``hermes chat --resume <id> -q`` refuses (exit 3)
+When a turn is fenced ``unknown`` inside the running owner (a lost managed worker), everything
+queued behind it waits. A finite ``hermes chat --resume <id> -q`` refuses (exit 3)
 rather than queue behind it. Interactively, ``/discard <admission>`` clears it. This is the same
 fenced control (``prompt.resolve_unknown`` with the generation the owner stamped) for scripts.
+An unclean restart does not need it: the next start's boot recovery settles such turns itself.
 The lost input is not replayed; it stays in the transcript to resend.
 """
 from __future__ import annotations
@@ -66,10 +67,12 @@ async def _discard(args):
 def add_discard_parser(sessions_subparsers) -> None:
     from hermes_cli.subcommands._shared import add_yes_flag
     parser = sessions_subparsers.add_parser(
-        "discard", help="Acknowledge turns lost in a gateway crash (unknown admissions) so the session runs again",
-        description="After a gateway crash mid-turn, the lost turn is fenced 'unknown' and blocks the "
+        "discard", help="Acknowledge a turn fenced 'unknown' inside the running owner so the session runs again",
+        description="A turn fenced 'unknown' inside the running owner (a lost managed worker) pauses the "
             "session: `hermes chat --resume <id> -q` exits 3 until it is acknowledged. This is the "
-            "non-interactive form of `/discard <admission>`. The lost input is not replayed.")
+            "non-interactive form of `/discard <admission>`. An unclean restart needs no discard: the "
+            "next start settles its own lost turns 'interrupted' and the queued inputs then run. The "
+            "lost input is not replayed.")
     parser.add_argument("session", help="Session ID or title")
     parser.add_argument("--admission", action="append", metavar="ID",
         help="Discard only this unknown admission (repeatable; default: every unknown admission)")

@@ -143,8 +143,9 @@ async def test_a_viewer_back_within_the_grace_keeps_the_session_open(tmp_path, m
 
 
 @pytest.mark.asyncio
-async def test_an_orphan_end_leaves_an_unknown_turn_for_its_user(tmp_path, monkeypatch):
-    """Nobody closed the session, so nobody decided to drop the turn a hard-killed owner lost."""
+async def test_an_orphan_end_after_a_hard_kill_ends_the_settled_session(tmp_path, monkeypatch):
+    """Nobody was watching when the owner died. The next boot settles the lost turn interrupted, so
+    the orphan end that follows has nothing to hold and completes as any idle close does."""
     armed = _capture_timers(monkeypatch)
     first, _ = await _owner(tmp_path, monkeypatch)
     sid = _create(first).session_id
@@ -152,16 +153,18 @@ async def test_an_orphan_end_leaves_an_unknown_turn_for_its_user(tmp_path, monke
                                        session_id=sid, request_id='r1', payload={'text': 'mid-turn'})
     row = first.persistence.admissions.claim(epoch=first.epoch, session_id=sid)
     authority, finalized = await _owner(tmp_path, monkeypatch)  # SIGKILL, then the next owner
-    assert authority.persistence.admissions.get(admission_id=row.admission_id).status == 'unknown'
+    settled = authority.persistence.admissions.get(admission_id=row.admission_id)
+    assert (settled.status, settled.outcome) == ('terminal', 'interrupted'), settled
 
     viewer, _ = await _attach(authority, sid)
     await viewer.close()
     armed[-1][1]()
     from gateway.session_runtime_workers import mutation_tasks
     await asyncio.gather(*mutation_tasks(authority))  # the close is stored and its settle has run
-    assert _stored_close(authority.persistence, sid) is not None
-    assert authority.persistence.admissions.get(admission_id=row.admission_id).status == 'unknown'
-    assert session_row(authority.persistence, sid)['ended_at'] is None and finalized == []
+    await async_wait_until(lambda: finalized == ['ws_orphan_reap'])
+    assert session_row(authority.persistence, sid)['end_reason'] == 'ws_orphan_reap'
+    assert _stored_close(authority.persistence, sid) is None  # completed, not left pending
+    assert authority.persistence.admissions.get(admission_id=row.admission_id).status == 'terminal'
 
 
 @pytest.mark.asyncio

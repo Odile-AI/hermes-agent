@@ -5,8 +5,8 @@ tools, loopback model). Each session has a turn parked on its prompt and durable
 behind it when the owner goes away. After a fresh daemon starts:
 - the stale prompts are gone from every snapshot and answering their old ids is refused, before and
   after the FIFO moves on, and never runs the gated command;
-- a crash leaves the parked turn ``unknown`` and holds its followers until /discard (no replay);
-  a graceful stop settles it ``interrupted`` and the followers resume on their own;
+- a crash's parked turn is settled ``interrupted`` by the next boot (no replay), exactly as a
+  graceful stop settles it; its followers then run on their own;
 - every input reaches the model exactly once and only as itself; the gated command never runs.
 """
 import asyncio
@@ -160,20 +160,12 @@ def test_restart_fences_open_prompts_and_never_reruns_work(tmp_path, restart):
                 snapshot = await call(ws, 'session.resume', session_id=sid)
                 assert snapshot['prompts'] == [], snapshot['prompts']
                 fenced[kind] = await answer(ws, sid, before['prompts'][kind])
-                if restart == 'crash':
-                    lost = [r for r in snapshot['pending'] if r['status'] == 'unknown']
-                    assert [r['input_id'] for r in lost] == [ASK[kind]], snapshot['pending']
-                    queued = [r['input_id'] for r in snapshot['pending'] if r['status'] == 'queued']
-                    assert queued == list(FOLLOWERS[kind]), snapshot['pending']
+                # A crash's parked turn is unknown until this boot settles it interrupted; either
+                # way the FIFO moves on and the followers run (the gated turn never re-runs).
+                assert not [r for r in snapshot['pending'] if r['status'] == 'unknown'], snapshot['pending']
+                lost = next(r for r in admissions().values() if r['request_id'] == ASK[kind])
+                assert (lost['status'], lost['outcome']) == ('terminal', 'interrupted'), lost
             assert fenced == {'approval': 'stale_generation', 'clarify': 'stale_generation'}, fenced
-            if restart == 'crash':
-                # Unknown work holds the FIFO: nothing ran behind it before the operator decides.
-                assert not any(reached(name) for names in FOLLOWERS.values() for name in names)
-                for kind, sid in before['sessions'].items():
-                    snapshot = await call(ws, 'session.resume', session_id=sid)
-                    lost = next(r for r in snapshot['pending'] if r['status'] == 'unknown')
-                    await call(ws, 'prompt.resolve_unknown', session_id=sid, admission_id=lost['admission_id'],
-                               execution_generation=lost['execution_generation'])
             await until(lambda: all(r['status'] == 'terminal' for r in admissions().values()))
             late = {kind: await answer(ws, sid, before['prompts'][kind]) for kind, sid in before['sessions'].items()}
             assert late == {'approval': 'stale_generation', 'clarify': 'stale_generation'}, late

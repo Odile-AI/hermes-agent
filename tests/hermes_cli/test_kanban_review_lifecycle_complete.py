@@ -729,29 +729,36 @@ def _failures(conn, task_id: str) -> int:
 
 
 def test_review_transitions_preserve_consecutive_failures(conn) -> None:
-    """M2 regression: review transitions neither reset nor increment the
-    circuit-breaker counter.
+    """D-944.2: only a *successful* handoff clears the circuit-breaker counter.
 
-    A task with consecutive_failures=1 that cycles through
-    request_review -> request_changes -> re-request keeps the counter at 1;
-    a crash after request_changes increments it to 2 and trips a
-    failure_limit=2 breaker. Only complete_task's success path resets it.
+    ``request_review`` is the handoff of a successful implementer run, so it
+    resets ``consecutive_failures`` exactly as ``complete_task`` does. The
+    transitions that return the SAME work to the same implementer —
+    ``request_changes`` and ``reopen_review_task`` — neither reset nor
+    increment it: a review bounce is not evidence the pathology cleared. A
+    crash after ``changes_requested`` therefore still increments and trips a
+    ``failure_limit=2`` breaker.
     """
     task_id = kb.create_task(conn, title="flaky feature", assignee="builder")
-    with kb.write_txn(conn):
-        conn.execute(
-            "UPDATE tasks SET consecutive_failures = 1 WHERE id = ?",
-            (task_id,),
-        )
 
+    def _restamp(failures: int) -> None:
+        with kb.write_txn(conn):
+            conn.execute(
+                "UPDATE tasks SET consecutive_failures = ? WHERE id = ?",
+                (failures, task_id),
+            )
+
+    _restamp(1)
     implementation = kb.claim_task(conn, task_id, claimer="builder:1")
     assert implementation is not None
     assert kb.request_review(
         conn, task_id, summary="v1", reviewer="reviewer",
         expected_run_id=implementation.current_run_id,
     )
-    assert _failures(conn, task_id) == 1  # request_review preserved it
+    assert _failures(conn, task_id) == 0  # D-944.2: the handoff is a success
 
+    # Review-phase base: a card that reaches review with a live counter.
+    _restamp(1)
     review = kb.claim_review_task(conn, task_id)
     assert review is not None
     assert kb.request_changes(
@@ -760,15 +767,17 @@ def test_review_transitions_preserve_consecutive_failures(conn) -> None:
     ) == (True, "builder")
     assert _failures(conn, task_id) == 1  # request_changes preserved it
 
+    # Second cycle: the implementer hands off again, so the count resets again.
     retry = kb.claim_task(conn, task_id, claimer="builder:2")
     assert retry is not None
     assert kb.request_review(
         conn, task_id, summary="v2",
         expected_run_id=retry.current_run_id,
     )
-    assert _failures(conn, task_id) == 1  # full re-review cycle: still 1
+    assert _failures(conn, task_id) == 0
 
     # reopen_review_task (manual changes-requested) also preserves it.
+    _restamp(1)
     assert kb.reopen_review_task(conn, task_id)
     assert _failures(conn, task_id) == 1
 

@@ -125,16 +125,66 @@ async def test_unknown_automation_settles_interrupted_and_fifo_moves_on(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_a_persons_unknown_turn_still_pauses_the_fifo(tmp_path, monkeypatch):
+async def test_a_persons_messaging_turn_stranded_by_the_boot_settles_and_the_fifo_runs(tmp_path, monkeypatch):
+    """Messaging, unclean boot (card ``t_36928a0a``): a chat's lost head settles interrupted at the
+    restart, the transcript says so in the lane's own words, the conversation is NOT paused, and
+    ``/discard`` has nothing left to drop — the queued follower runs on its own."""
+    from gateway.slash_commands_session import discard_lost_turns
     executed = []
     store, authority, head_id, follower_id = await _lost_head_then_restart(tmp_path, monkeypatch, executed, _person_head)
     try:
-        assert _statuses(authority.persistence)[head_id] == ('unknown', None)
+        assert _statuses(authority.persistence)[head_id] == ('terminal', 'interrupted')
+        assert _statuses(authority.persistence)[follower_id] == ('queued', None)
+        notices = [m['content'] for m in transcript_rows(authority.persistence, 's')
+                   if m.get('display_kind') == 'failed_turn']
+        assert notices and 'restarted' in notices[0].lower() and '/discard' not in notices[0], notices
+        # The pause path has nothing to offer: the boot already settled the lost turn.
+        assert 'nothing' in (await discard_lost_turns(authority, 's')).lower()
         authority._schedule(SessionRef('p', 's'))
         live = authority.sessions['s']
-        await async_wait_until(lambda: live.task is not None and live.task.done(), what='drain paused')
-        assert executed == []
-        assert _statuses(authority.persistence)[follower_id] == ('queued', None)
+        await async_wait_until(lambda: live.task is not None and live.task.done(), what='drain finished')
+        assert executed == ['FOLLOWER']
+        assert _statuses(authority.persistence)[follower_id] == ('terminal', 'completed')
+    finally:
+        store.close_all_db_handles()
+
+
+@pytest.mark.asyncio
+async def test_messaging_discard_still_resolves_a_turn_fenced_unknown_in_the_live_owner(tmp_path, monkeypatch):
+    """The person-driven verb keeps its subject: a turn fenced ``unknown`` inside the running owner
+    (a lost managed worker, no restart) still pauses the chat, still names ``/discard``, and
+    ``/discard`` still settles it through the same ``resolve_unknown`` so the follower runs."""
+    from gateway.session_ingress import pause_notice
+    from gateway.slash_commands_session import discard_lost_turns
+    executed = []
+    store, runner = _runner(tmp_path, monkeypatch, executed)
+    db = store.persistence
+    source = SessionSource(platform=Platform.TELEGRAM, chat_id='gw10')
+    seed_session(db, 's', 'telegram')
+    authority = await initialize_session_authority(runner, profile_id='p', instance_id='owner-1')
+    authority.sessions['s'] = LiveSession(source, 's')
+    ref = SessionRef('p', 's')
+    actor = AuthorityConnection(authority, Peer(), {'user_id': 'human'}).actor
+    authority._schedule = lambda ref: None
+    try:
+        head_id = await _person_head(authority, actor, ref)
+        follower = await authority.submit(actor, Submission('follower', ref, {'text': 'FOLLOWER'}, 'queue'))
+        claimed = db.admissions.claim(epoch=authority.epoch, session_id='s')
+        assert claimed.admission_id == head_id
+        assert db.admissions.mark_unknown(epoch=authority.epoch, admission_id=head_id,
+                                          generation=claimed.generation) == 'unknown'
+        notice = pause_notice(authority, ref, 'unknown_execution')
+        assert '/discard' in notice and 'outcome is unknown' in notice, notice
+        reply = await discard_lost_turns(authority, 's')
+        assert '1' in reply and 'discard' in reply.lower(), reply
+        del authority._schedule
+        authority._schedule(ref)
+        live = authority.sessions['s']
+        await async_wait_until(lambda: live.task is not None and live.task.done(), what='drain finished')
+        assert executed == ['FOLLOWER']
+        assert _statuses(db)[head_id] == ('terminal', 'interrupted')
+        assert _statuses(db)[follower.admission_id] == ('terminal', 'completed')
+        assert 'nothing' in (await discard_lost_turns(authority, 's')).lower()
     finally:
         store.close_all_db_handles()
 
@@ -176,23 +226,21 @@ async def test_automation_fenced_unknown_in_this_owner_settles_on_the_drain(tmp_
 
 
 @pytest.mark.asyncio
-async def test_messaging_pause_notice_names_discard_and_discard_resumes_the_fifo(tmp_path, monkeypatch):
-    """Messaging: the paused notice says why and offers `/discard` in the chat; `/discard` there
-    resolves the person's lost turn through the same ``resolve_unknown`` and the follower runs."""
+async def test_pause_notice_for_a_live_owner_unknown_still_names_discard(tmp_path, monkeypatch):
+    """The copy half of the live-owner path: the chat is told once why it is paused and which
+    command in this chat settles the lost turn (``/hermes discard`` on Slack — see
+    ``test_messaging_discard_reach.py``). No boot is involved: a boot now settles the row itself."""
     from gateway.session_ingress import pause_notice
-    from gateway.slash_commands_session import discard_lost_turns
-    executed = []
-    store, authority, head_id, _follower_id = await _lost_head_then_restart(tmp_path, monkeypatch, executed, _person_head)
+    store, runner = _runner(tmp_path, monkeypatch, [])
+    db = store.persistence
+    seed_session(db, 's', 'telegram')
+    authority = await initialize_session_authority(runner, profile_id='p', instance_id='owner-1')
+    authority.sessions['s'] = LiveSession(SessionSource(platform=Platform.TELEGRAM, chat_id='gw10'), 's')
     try:
         notice = pause_notice(authority, SessionRef('p', 's'), 'unknown_execution')
-        assert '/discard' in notice and 'restarted' in notice, notice
-        reply = await discard_lost_turns(authority, 's')
-        assert '1' in reply and 'discard' in reply.lower(), reply
-        live = authority.sessions['s']
-        await async_wait_until(lambda: live.task is not None and live.task.done(), what='drain finished')
-        assert executed == ['FOLLOWER']
-        assert _statuses(authority.persistence)[head_id] == ('terminal', 'interrupted')
-        assert 'nothing' in (await discard_lost_turns(authority, 's')).lower()
+        assert '/discard' in notice and 'outcome is unknown' in notice, notice
+        # Once per pause episode: later messages onto the same pause are admitted silently.
+        assert pause_notice(authority, SessionRef('p', 's'), 'unknown_execution') is None
     finally:
         store.close_all_db_handles()
 

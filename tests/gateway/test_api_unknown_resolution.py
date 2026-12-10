@@ -101,13 +101,21 @@ async def _restarted_api_runs(tmp_path, monkeypatch, *, idempotent=True):
         await asyncio.sleep(0)
 
         rows = [admission_row(row) for row in db.admissions.list(session_id="api-session")]
-        head = db.admissions.claim(epoch=first.epoch, session_id="api-session")
-        assert head.admission_id == rows[0]["admission_id"]
+        assert [row["status"] for row in rows] == ["queued", "queued"]
 
         restarted = await initialize_session_authority(
             runner, profile_id="default", instance_id="api-owner-2"
         )
         restore_api_session(restarted, "api-session")
+        # The unclean boot settles everything the dead life left interrupted (card t_36928a0a,
+        # ``gateway/session_stranded_unknown.py``), so the endpoint's own case is now a head fenced
+        # ``unknown`` INSIDE the live owner: a lost managed worker commits that verdict without a
+        # restart. Fetch the run, claim it here, and fence it exactly as that worker does.
+        claimed = db.admissions.claim(epoch=restarted.epoch, session_id="api-session")
+        assert claimed.admission_id == rows[0]["admission_id"]
+        assert db.admissions.mark_unknown(
+            epoch=restarted.epoch, admission_id=rows[0]["admission_id"],
+            generation=claimed.generation) == "unknown"
         rows = [admission_row(row) for row in db.admissions.list(session_id="api-session")]
         assert [row["status"] for row in rows] == ["unknown", "queued"]
         await client.close()

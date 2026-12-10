@@ -149,8 +149,9 @@ def test_followers_survive_compression_and_restart_in_order_exactly_once(tmp_pat
             before.update(compacting=compacting, receipts=receipts, child=children[0]['id'],
                           compacting_requests=executed(compacting['text'][:12]))
             assert sum(r['model'] == 'summary' for r in peer.requests) == 1
-            # Restart while the compacted turn is still in flight: nothing behind it may run. A
-            # graceful stop interrupts and settles it; a crash leaves it started (-> unknown).
+            # Restart while the compacted turn is still in flight: nothing behind it may run before
+            # the new owner decides. A graceful stop settles it interrupted; a crash leaves it
+            # started, and the next boot settles it interrupted the same way (no replay).
             if restart == 'graceful':
                 owner.send_signal(signal.SIGTERM)
             else:
@@ -166,19 +167,17 @@ def test_followers_survive_compression_and_restart_in_order_exactly_once(tmp_pat
         async with websocket(home, desc) as ws:
             resumed = await call(ws, 'session.resume', session_id=sid)
             unknown = [r for r in resumed['pending'] if r['status'] == 'unknown']
-            head = before['receipts'][before['compacting']['input_id']]
+            # A crash's compacted turn is unknown until this boot settles it interrupted, exactly as
+            # a graceful stop settles it; either way nothing replays it and the FIFO moves on.
+            assert not unknown, resumed['pending']
             if restart == 'crash':
-                # Started work that lost its owner is unknown and holds the FIFO; nothing ran yet.
-                assert [r['admission_id'] for r in unknown] == [head], resumed['pending']
-                assert [r['input_id'] for r in resumed['pending'] if r['status'] == 'queued'] == list(FOLLOWERS)
-                assert all(executed(name) == 0 for name in FOLLOWERS)
+                assert before['stopped'][before['compacting']['input_id']] == ('started', None), before['stopped']
             else:
                 assert before['stopped'][before['compacting']['input_id']] == ('terminal', 'interrupted'), before['stopped']
-                assert not unknown, resumed['pending']
-            for lost in unknown:  # The documented operator step (/discard) for a turn lost in flight.
-                await call(ws, 'prompt.resolve_unknown', session_id=sid, admission_id=lost['admission_id'],
-                           execution_generation=lost['execution_generation'])
             await wait_rows(lambda: all(r['status'] == 'terminal' for r in admissions()))
+            settled = {r['request_id']: (r['status'], r['outcome']) for r in admissions()}
+            assert settled[before['compacting']['input_id']] == ('terminal', 'interrupted'), settled
+            assert [settled[name] for name in FOLLOWERS] == [('terminal', 'completed')] * 3, settled
             for input_id, admission_id in before['receipts'].items():
                 text = before['compacting']['text'] if input_id == before['compacting']['input_id'] else input_id
                 retried = await call(ws, 'prompt.submit', session_id=sid, input_id=input_id, text=text)

@@ -477,7 +477,7 @@ gateway:
     queued: "**Opgehoopte opvolge:** {count}"
     platforms: "**Verbinde Platforms:** {platforms}"
   discard:
-    nothing: "Niks om weg te gooi nie: hierdie klets het geen beurt wat in 'n herbegin verlore is nie."
+    nothing: "Niks om weg te gooi nie: hierdie klets het geen beurt wat as 'unknown' gemerk is in die lopende eienaar nie."
     done: "🗑️ {count} verlore beurt(e) weggegooi; hulle is nie weer uitgevoer nie. Jou gestoorde boodskappe word nou beantwoord."
   stop:
     stopped_pending: "⚡ Gestop. Die agent het nog nie begin nie — jy kan met hierdie sessie voortgaan."
@@ -1564,7 +1564,7 @@ slash:
   stop:
     description: "Onderbreek die lopende beurt en stop hierdie sessie se agtergrond-subagente en -prosesse"
   discard:
-    description: "Gooi 'n beurt weg wat verlore is toe Hermes herbegin het sodat hierdie klets se tou weer loop"
+    description: "Erken 'n beurt wat as 'unknown' gemerk is in die lopende eienaar, sodat hierdie klets se tou weer loop"
   pause:
     description: "Pouseer nuwe werk globaal (noodstop); '/pause off' hervat"
   deny:

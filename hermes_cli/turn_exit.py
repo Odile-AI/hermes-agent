@@ -3,9 +3,14 @@
 Worker identity is supplied by the caller, not inferred from a daemon's environment.
 """
 
-# Provider walls do not spend a Kanban task's retry budget.
+# Provider walls a retry can outlast do not spend a Kanban task's retry budget. A 429
+# throttle is one; a billing exhaustion is not (D-944.1): ``billing`` is deliberately
+# absent here so it falls through ``turn_exit_code`` to exit 1 and the dispatcher COUNTS
+# it. It must NOT join ``TERMINAL_PROVIDER_REASONS`` either — that is exit 78 (EX_CONFIG),
+# which parks the card on the first spawn under a "credential or model" sentence that is
+# wrong for credit.
 TRANSIENT_PROVIDER_REASONS = frozenset({
-    "rate_limit", "upstream_rate_limit", "billing", "overloaded", "server_error", "timeout",
+    "rate_limit", "upstream_rate_limit", "overloaded", "server_error", "timeout",
 })
 # These failures need an operator change; the dispatcher parks the task immediately.
 TERMINAL_PROVIDER_REASONS = frozenset({

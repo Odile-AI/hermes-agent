@@ -534,7 +534,9 @@ def test_budget_exhausted_stops_and_releases(owner_worker):
         pytest.param([None], 1, id="nothing-settled"),
         pytest.param([_partial()], 1, id="denial-unfinished-turn"),
         pytest.param([_failed(reason="rate_limit")], KANBAN_RATE_LIMIT_EXIT_CODE, id="quota-wall"),
-        pytest.param([_failed(reason="billing")], KANBAN_RATE_LIMIT_EXIT_CODE, id="billing-wall"),
+        # A billing wall is permanent (D-944.1): it falls through to the ordinary nonzero
+        # exit so the dispatcher's breaker counts it, instead of the neutral release.
+        pytest.param([_failed(reason="billing")], 1, id="billing-wall"),
         pytest.param([_failed(reason="upstream_rate_limit")], KANBAN_RATE_LIMIT_EXIT_CODE,
                      id="upstream-quota-wall"),
     ],
@@ -664,7 +666,7 @@ def _goal_cases():
         pytest.param("recovery-denied", {"expires": 1}, _failed, neutral, 1),
         pytest.param("lease-expired-during-backoff", {"expires": 1_600, "clock": (1_000, 1_700)},
                      _failed, neutral, 1),
-        pytest.param("quota-wall-billing", {}, lambda: _failed(reason="billing"), neutral, 1),
+        pytest.param("billing-wall-counted", {}, lambda: _failed(reason="billing"), 1, 1),
         pytest.param("quota-wall-upstream", {}, lambda: _failed(reason="upstream_rate_limit"),
                      neutral, 1),
         pytest.param("interrupt", {}, _interrupted, 130, 1),

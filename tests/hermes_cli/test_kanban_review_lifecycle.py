@@ -573,6 +573,73 @@ def test_active_pr_guard_holds_through_same_profile_reassign_and_unassign(
         assert kbd.check_respawn_guard(conn, tid) is None
 
 
+_STALE_QUOTA_STAMP = "pid 4242 exited rate-limited (quota wall) — requeued without counting a failure"
+
+
+def test_successful_handoff_clears_stale_failure_stamp(kanban_home: Path) -> None:
+    """D-944.2: a handoff ends the run that owned the stamp.
+
+    The 2026-11-20 stall: a card whose latest run was ``review_requested`` still carried an
+    older run's quota sentence in ``last_failure_error``, so
+    ``check_respawn_guard(lane='review')`` answered ``blocker_auth`` forever and no reviewer
+    ever spawned. The transition clears the text, and the guard refuses to trust a stamp older
+    than a successful handoff so a future writer that forgets cannot recreate it.
+    """
+    with kbc.connect() as conn:
+        tid = kb.create_task(conn, title="stamped then handed off", assignee="dev")
+        claimed = kb.claim_task(conn, tid)
+        assert claimed is not None
+        with kb.write_txn(conn):
+            conn.execute(
+                "UPDATE tasks SET last_failure_error = ?, consecutive_failures = 1 WHERE id = ?",
+                (_STALE_QUOTA_STAMP, tid),
+            )
+        assert kbd.check_respawn_guard(conn, tid) == "blocker_auth"
+
+        assert kb.request_review(
+            conn, tid, summary="done", reviewer="reviewer",
+            expected_run_id=claimed.current_run_id,
+        )
+        row = conn.execute(
+            "SELECT status, last_failure_error, consecutive_failures FROM tasks WHERE id = ?",
+            (tid,),
+        ).fetchone()
+        assert row["status"] == "review"
+        assert row["last_failure_error"] is None
+        assert row["consecutive_failures"] == 0
+        assert kbd.check_respawn_guard(conn, tid, lane="review") is None
+
+        # Defence in depth: re-stamp the text by hand — the guard still reads the latest
+        # run's outcome (review_requested), not the older prescription.
+        with kb.write_txn(conn):
+            conn.execute(
+                "UPDATE tasks SET last_failure_error = ? WHERE id = ?", (_STALE_QUOTA_STAMP, tid),
+            )
+        assert kbd.check_respawn_guard(conn, tid, lane="review") is None
+
+        # request_changes: the SAME implementer continues, so the count survives while the
+        # older run's diagnosis does not.
+        rclaim = kb.claim_review_task(conn, tid)
+        assert rclaim is not None
+        with kb.write_txn(conn):
+            conn.execute(
+                "UPDATE tasks SET consecutive_failures = 2, last_failure_error = ? WHERE id = ?",
+                (_STALE_QUOTA_STAMP, tid),
+            )
+        ok, implementer = kb.request_changes(
+            conn, tid, reason="fix it", expected_run_id=rclaim.current_run_id,
+        )
+        assert (ok, implementer) == (True, "dev")
+        row = conn.execute(
+            "SELECT status, last_failure_error, consecutive_failures FROM tasks WHERE id = ?",
+            (tid,),
+        ).fetchone()
+        assert row["status"] == "ready"
+        assert row["last_failure_error"] is None
+        assert row["consecutive_failures"] == 2
+        assert kbd.check_respawn_guard(conn, tid) is None
+
+
 def test_active_pr_guard_lifts_for_implementer_after_changes_requested(
     kanban_home: Path,
 ) -> None:

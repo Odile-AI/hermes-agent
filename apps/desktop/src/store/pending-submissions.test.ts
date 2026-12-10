@@ -132,7 +132,7 @@ it('never lets a stale queue snapshot repaint an admission already seen started 
   reconcilePendingSubmissions('mono', queued)
   expect(getQueuedPrompts('mono')).toEqual([])
 
-  // A started turn the owner lost across a restart legitimately moves on to `unknown`.
+  // A started turn whose worker the live owner lost is fenced `unknown`.
   reconcilePendingSubmissions('mono', [{ admission_id: 'b', status: 'started', user: 'lost' }])
   reconcilePendingSubmissions('mono', [{ admission_id: 'b', status: 'unknown', user: 'lost' }])
   expect(getQueuedPrompts('mono').map(entry => [entry.id, entry.serverStatus])).toEqual([['b', 'unknown']])
@@ -174,7 +174,7 @@ it('a delayed older empty snapshot never retires a receipt a newer frame still l
 })
 
 // A replayed or delayed snapshot that still lists an `unknown` admission as `started` is stale for
-// its status, not for its presence: the Discard card the owner's restart produced must stay.
+// its status, not for its presence: the Discard card the lost worker produced must stay.
 it('a stale started snapshot keeps an existing unknown card and its Discard control', () => {
   reconcilePendingSubmissions('lost', [{ admission_id: 'b', status: 'started', user: 'lost' }])
   reconcilePendingSubmissions('lost', [{ admission_id: 'b', status: 'unknown', user: 'lost' }])

@@ -931,7 +931,8 @@ the client read from `GET /api/sessions/{id}/mutation-snapshot` (`request_id`,
 mutation_identity_required`, and a request with none of it (Desktop 0.22.2 and older) `409
 client_upgrade_required` — the backend never applies an edit without the revision fence. The delete is executed by the agent's gateway, so a
 session with a running or queued turn is refused with `409 session_busy` and one whose
-last turn was lost across a gateway restart with `409 unknown_execution` — nothing is
+last turn is fenced `unknown` (a managed worker lost mid-turn; an unclean restart settles
+its turns at the next start) with `409 unknown_execution` — nothing is
 removed in either case. With `keep_pinned=true` (Desktop's History clean-up sends it) the delete
 is also refused with `409 session_pinned` when any session it would remove is pinned, checked in
 the delete's own transaction. Deleting a session that has executed turns leaves small

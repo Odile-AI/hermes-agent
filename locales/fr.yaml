@@ -517,7 +517,7 @@ gateway:
     queued: "**Suivis en file :** {count}"
     platforms: "**Plateformes connectées :** {platforms}"
   discard:
-    nothing: "Rien à ignorer : ce chat n'a aucun tour perdu lors d'un redémarrage."
+    nothing: "Rien à ignorer : ce chat n'a aucun tour marqué 'unknown' dans le propriétaire en cours d'exécution."
     done: "🗑️ {count} tour(s) perdu(s) ignoré(s) ; ils n'ont pas été relancés. Vos messages enregistrés vont maintenant recevoir une réponse."
   stop:
     stopped_pending: "⚡ Arrêté. L'agent n'avait pas encore commencé — vous pouvez continuer cette session."
@@ -1804,7 +1804,7 @@ slash:
   stop:
     description: "Interrompt le tour en cours et arrête les sous-agents et processus en arrière-plan de cette session"
   discard:
-    description: "Ignorer un tour perdu au redémarrage de Hermes pour que la file de ce chat reprenne"
+    description: "Acquittez un tour marqué 'unknown' dans le propriétaire en cours d'exécution pour que la file de ce chat reprenne"
   pause:
     description: "Suspendre tout nouveau travail globalement (arrêt d'urgence) ; '/pause off' reprend"
   deny:

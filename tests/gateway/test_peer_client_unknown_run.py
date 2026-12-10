@@ -1,6 +1,6 @@
-"""A hosted-room peer whose member gateway restarted mid-turn reports the run ``unknown``: the
-room's poll resolves that exact admission and settles the run interrupted, and the member's
-queued follower then runs once (the room no longer wedges on "mismatched run status")."""
+"""A hosted-room peer whose member holds a run fenced ``unknown`` inside its live owner reports it
+``unknown``: the room's poll resolves that exact admission and settles the run interrupted, and the
+member's queued follower then runs once (the room no longer wedges on "mismatched run status")."""
 import asyncio
 
 import pytest

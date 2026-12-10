@@ -1,8 +1,13 @@
-"""A messaging user whose session FIFO is paused is told once, and can /reset out of it.
+"""A messaging user's FIFO pauses only for a turn fenced ``unknown`` by the live owner.
 
-An owner crash mid-turn leaves the started admission ``unknown`` and the session paused
-(fail-closed, never weakened here). Before this fix the next Telegram message was admitted,
+A lost managed worker with the gateway still up fences the head ``unknown`` and pauses the FIFO
+(fail-closed, never weakened here); before that fix the next Telegram message was admitted,
 ``admit_message`` awaited it forever and the platform user saw nothing at all.
+
+An unclean restart is a different case (card ``t_36928a0a``): the next boot settles the chat's
+stranded turn ``terminal`` — the messaging lane of the uniform sweep — never replays it, and leaves
+no pause behind, so the next platform message runs and is answered with no ``/discard`` or
+``/reset``.
 """
 import asyncio
 from contextlib import closing
@@ -72,7 +77,7 @@ async def test_paused_fifo_releases_the_messaging_waiter_with_one_notice_per_epi
 
 @pytest.mark.skipif(importlib.machinery.PathFinder.find_spec("telegram") is None, reason="python-telegram-bot not installed (on-demand extra)")
 @pytest.mark.platforms("linux")
-def test_crash_mid_turn_then_platform_message_gets_one_pause_notice_and_reset_unpauses(tmp_path):
+def test_unclean_restart_settles_the_chat_turn_and_the_next_message_runs_without_a_pause(tmp_path):
     root = Path(__file__).resolve().parents[2]
     home, user = tmp_path / 'state', tmp_path / 'user'
     home.mkdir(mode=0o700)
@@ -137,33 +142,25 @@ def test_crash_mid_turn_then_platform_message_gets_one_pause_notice_and_reset_un
             assert proc.wait(timeout=10) == -9
         model.release.set()
         with daemon(root, home, env, barrier=False) as (proc, _desc):
-            wait_for(lambda: rows()['BLOCK_STARTED']['status'] == 'unknown', diagnostic)
-            paused_session = rows()['BLOCK_STARTED']['session']
-            # First message onto the paused FIFO: admitted (durable), the user is told once,
-            # and the adapter loop keeps going (the second message is admitted too).
-            send('AFTER_CRASH_ONE', 'queued')
-            wait_for(lambda: len(notices()) == 1, diagnostic)
-            assert '/reset' in notices()[0], notices()
-            send('AFTER_CRASH_TWO', 'queued')
-            assert rows()['AFTER_CRASH_TWO']['session'] == paused_session
-            # The named escape works from the platform: /reset (confirmed) moves the chat to
-            # a fresh session and the next message runs and is answered.
-            push('/reset')
-            wait_for(lambda: any('Confirm /new' in t for t in sent_texts()), diagnostic)
-            push('/approve')
-            wait_for(lambda: any('Session reset' in t or 'New session' in t for t in sent_texts()), diagnostic)
-            send('AFTER_RESET', 'terminal')
-            wait_for(lambda: any('RECOVERY_ACK_AFTER_RESET' in t for t in sent_texts()), diagnostic)
+            # The unclean boot settles the chat's stranded turn itself (the messaging lane of the
+            # uniform sweep): terminal, never replayed, and the conversation is NOT paused.
+            wait_for(lambda: rows()['BLOCK_STARTED']['status'] == 'terminal', diagnostic)
+            chat_session = rows()['BLOCK_STARTED']['session']
+            # The next platform message is admitted on the same chat and answered: no pause
+            # notice, no /reset, no /discard.
+            send('AFTER_RESTART', 'terminal')
+            wait_for(lambda: any('RECOVERY_ACK_AFTER_RESTART' in t for t in sent_texts()), diagnostic)
             after = rows()
-            assert after['AFTER_RESET']['session'] != paused_session
-            # Exactly one notice for the whole pause episode, and the pause itself is intact:
-            # the lost turn stays unknown and its followers never ran on their own.
-            assert len(notices()) == 1, notices()
-            assert after['BLOCK_STARTED']['status'] == 'unknown'
-            assert after['AFTER_CRASH_ONE']['status'] == after['AFTER_CRASH_TWO']['status'] == 'queued'
+            assert after['AFTER_RESTART']['session'] == chat_session
+            assert notices() == [], notices()
+            assert after['BLOCK_STARTED']['status'] == 'terminal'
         texts = [next(m['content'] for m in reversed(r['messages']) if m['role'] == 'user') for r in model.requests]
-        assert not any('AFTER_CRASH' in t for t in texts), texts
-        print(json.dumps({'notice': notices()[0], 'final_rows': rows()}))
+        # The interrupted turn was never replayed, and its transcript boundary says so.
+        assert texts.count('BLOCK_STARTED') == 1, texts
+        history = [str(m.get('content', '')) for r in model.requests for m in r['messages']]
+        assert any('interrupted when Hermes restarted' in h for h in history), history
+        assert not any('Confirm /new' in t for t in sent_texts()), sent_texts()
+        print(json.dumps({'final_rows': rows(), 'sent': sent_texts()[-3:]}))
     finally:
         model.release.set()
         for peer in (model, bot):

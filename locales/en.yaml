@@ -481,7 +481,7 @@ gateway:
     queued: "**Queued follow-ups:** {count}"
     platforms: "**Connected Platforms:** {platforms}"
   discard:
-    nothing: "Nothing to discard: this chat has no turn lost in a restart."
+    nothing: "Nothing to discard: this chat has no turn fenced 'unknown' inside the running owner."
     done: "🗑️ Discarded {count} lost turn(s); they were not re-run. Your saved messages will be answered now."
   stop:
     stopped_pending: "⚡ Stopped. The agent hadn't started yet — you can continue this session."
@@ -1631,7 +1631,7 @@ slash:
   stop:
     description: "Interrupt the running turn and stop this session's background subagents and processes"
   discard:
-    description: "Drop a turn lost when Hermes restarted so this chat's queue runs again"
+    description: "Acknowledge a turn fenced 'unknown' inside the running owner so this chat's queue runs again"
   pause:
     description: "Pause new work globally (emergency stop); '/pause off' resumes"
   deny:
