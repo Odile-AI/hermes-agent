@@ -13,7 +13,7 @@ import { ContribBoundary, ContribRender } from '@/contrib/react/boundary'
 import { useContributions } from '@/contrib/react/use-contributions'
 import { runtimeTranslations, type Translations, useI18n } from '@/i18n'
 import { getRuntimeI18nLocale } from '@/i18n/runtime'
-import { LinkPaneContext } from '@/lib/external-link'
+import { LinkPaneContext } from '@/lib/outbound-link'
 import {
   $routeTiles,
   closeRouteTile,

@@ -24,7 +24,10 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useNavigate } from 'react-router'
 
 import type { ProfileScope } from '@/api/client'
-import { CodeEditor } from '@/components/chat/code-editor'
+import { lazyComponent } from '@/lib/lazy-view'
+// ODL-988: the profile editor opens from this rail; its CodeMirror chunk stays
+// off the first route until the dialog mounts.
+const CodeEditor = lazyComponent(async () => (await import('@/components/chat/code-editor')).CodeEditor)
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { ColorSwatches } from '@/components/ui/color-swatches'

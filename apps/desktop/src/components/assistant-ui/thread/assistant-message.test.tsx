@@ -37,6 +37,10 @@ vi.mock('@/lib/external-link', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   openExternalLink: (href: string) => openExternalLink(href)
 }))
+vi.mock('@/lib/outbound-link', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  openExternalLink: (href: string) => openExternalLink(href)
+}))
 
 vi.mock('@/app/chat/composer/focus', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),

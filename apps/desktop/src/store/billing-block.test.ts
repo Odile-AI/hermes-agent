@@ -2,8 +2,9 @@ import type { BillingBlock } from '@hermes/shared'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 vi.mock('@/lib/external-link', () => ({ openExternalLink: vi.fn() }))
+vi.mock('@/lib/outbound-link', () => ({ openExternalLink: vi.fn() }))
 
-import { openExternalLink } from '@/lib/external-link'
+import { openExternalLink } from '@/lib/outbound-link'
 
 import {
   $billingBlock,

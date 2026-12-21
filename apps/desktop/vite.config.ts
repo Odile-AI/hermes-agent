@@ -171,6 +171,13 @@ export default defineConfig(({ command }) => ({
       output: {
         advancedChunks: {
           groups: [
+            // ODL-988: a leaf capability query used by nearly every chunk on
+            // the boot graph; its own chunk keeps the name from reading as the
+            // Capabilities page (`capabilities-*.js`), which stays lazy.
+            {
+              name: 'host-detect',
+              test: /src[\\/]lib[\\/]host-capabilities\./
+            },
             // Shared foundations FIRST (first match wins): an unmatched
             // module shared by the entry and a heavy chunk gets merged INTO
             // the heavy chunk, and the entry then statically imports the whole
@@ -192,13 +199,13 @@ export default defineConfig(({ command }) => ({
             },
             {
               name: 'vendor-md',
-              test: /node_modules[\\/](property-information|hast-util-[^\\/]+|mdast-util-[^\\/]+|micromark[^\\/]*|unist-util-[^\\/]+|vfile[^\\/]*|unified|stringify-entities|space-separated-tokens|comma-separated-tokens|zwitch|html-void-elements|devlop|style-to-js|style-to-object|clsx)[\\/]/
+              test: /node_modules[\\/](property-information|hast-util-[^\\/]+|mdast-util-[^\\/]+|micromark[^\\/]*|unist-util-[^\\/]+|vfile[^\\/]*|unified|stringify-entities|space-separated-tokens|comma-separated-tokens|zwitch|html-void-elements|devlop|style-to-js|style-to-object)[\\/]/
             },
             // Shared utility packages the entry ALSO uses — kept out of the
             // heavy groups for the same boot-path reason.
             {
               name: 'vendor-util',
-              test: /node_modules[\\/](lodash-es|es-toolkit|dayjs|d3-array|d3-color|d3-force|d3-interpolate|d3-time[^\\/]*|dompurify)[\\/]/
+              test: /node_modules[\\/](lodash-es|es-toolkit|dayjs|d3-array|d3-color|d3-force|d3-interpolate|d3-time[^\\/]*|dompurify|clsx)[\\/]/
             },
             // One chunk per heavyweight, lazy-only library family. Pele
             // (mermaid fences) is deliberately not grouped: `pele/lazy` keeps

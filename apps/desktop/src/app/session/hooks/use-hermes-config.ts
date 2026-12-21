@@ -1,8 +1,8 @@
 import { type MutableRefObject, useCallback, useRef, useState } from 'react'
 
 import { resolveOwnerNow } from '@/api/client'
-import { setTerminalFontFamilyFromConfig } from '@/app/right-sidebar/terminal/terminal-font'
 import { getHermesConfig } from '@/hermes'
+import { setTerminalFontFamilyFromConfig } from '@/store/ui-fonts'
 import { BUILTIN_PERSONALITIES, normalizePersonalityValue, personalityNamesFromConfig } from '@/lib/chat-runtime'
 import { composerServiceTier } from '@/lib/model-status-label'
 import { normalize } from '@/lib/text'
@@ -160,6 +160,8 @@ export function useHermesConfig({ activeSessionIdRef }: HermesConfigOptions) {
         setDisplayTimestampsFromConfig(config.display?.timestamps)
         setShowReasoningFromConfig(localShowReasoning(config.display))
         setShowToolActivityFromConfig(config.display?.tool_progress)
+        // ODL-988: only the font-family atom (a light store) updates here; the
+        // terminal's font/warm chunk loads when its pane opens.
         setTerminalFontFamilyFromConfig(config.terminal?.font_family)
         setChatFontFamilyFromConfig(config.desktop?.font_family)
 

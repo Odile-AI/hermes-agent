@@ -18,7 +18,7 @@ import { composerFloatingPill } from '@/components/chat/composer-dock'
 import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
 import { layoutRect, onBrowserZoomSettled } from '@/lib/browser-zoom'
-import { wantsNativeBrowser } from '@/lib/external-link'
+import { wantsNativeBrowser } from '@/lib/outbound-link'
 import { cn } from '@/lib/utils'
 
 /** Moving between the chip and the pill crosses a gap where neither is hovered.

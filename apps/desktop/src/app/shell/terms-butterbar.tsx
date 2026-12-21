@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 
 import { useI18n } from '@/i18n'
-import { ExternalLink } from '@/lib/external-link'
+import { ExternalLink } from '@/lib/outbound-link'
 import { type ButterbarItem, useButterbar } from '@/store/butterbar'
 import { $freeTierStatus } from '@/store/free-tier'
 

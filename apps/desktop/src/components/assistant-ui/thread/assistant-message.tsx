@@ -74,7 +74,7 @@ import {
   type UsageLimitSuggestion
 } from '@/lib/error-surface'
 import { errorCardText, errorProviderName } from '@/lib/error-surface-copy'
-import { openExternalLink } from '@/lib/external-link'
+import { openExternalLink } from '@/lib/outbound-link'
 import { triggerHaptic } from '@/lib/haptics'
 import {
   AudioLines,

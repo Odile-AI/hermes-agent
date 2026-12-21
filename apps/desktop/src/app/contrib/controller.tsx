@@ -12,7 +12,6 @@ import { bindChatToolPanels, bindChatToolRouteCollapse } from '@/app/redesign/ch
 import { developerToolSizing, installDeveloperToolPanelWidth } from '@/app/redesign/developer-tool-panel'
 import { usePortalZoneHeader } from '@/app/redesign/portal-conversation-header'
 import { type StatusbarItem } from '@/app/shell/statusbar-controls'
-import { InlinePreviewDirective } from '@/components/assistant-ui/inline-preview-directive'
 import { BotChatTabLead, isCanonicalBotChatSession } from '@/components/chat-agent-tab'
 import { IdleMount } from '@/components/idle-mount'
 import { $layoutEditMode, toggleLayoutEditMode } from '@/components/pane-shell/edit-mode'
@@ -40,12 +39,29 @@ import {
   toggleTargetZoneTabStrip
 } from '@/components/pane-shell/tree/store'
 import { $workspaceOwnerLabels, workspaceOwnerTitle } from '@/components/pane-shell/workspace-scope'
-import { AppPromptOverlays } from '@/components/prompt-overlays'
 import { Codicon } from '@/components/ui/codicon'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { discoverBundledPlugins } from '@/contrib/plugins'
 import { Slot } from '@/contrib/react/slot'
 import { lazyComponent } from '@/lib/lazy-view'
+// ODL-988: the `?win=browser` shell is a separate window's entry — load it on
+// the browser-window render, not into the chat entry.
+const BrowserPopoutShell = lazyComponent(
+  async () => (await import('../chat/browser-popout-shell')).BrowserPopoutShell
+)
+// ODL-988: the `::preview{…}` body renders with the first message, not the
+// empty chat route — keep its markdown/preview stack off the boot graph.
+const InlinePreviewDirective = lazyComponent(
+  async () => (await import('@/components/assistant-ui/inline-preview-directive')).InlinePreviewDirective
+)
+// ODL-988: the app-wide context menu and prompt overlays mount on demand
+// (right-click / an active prompt), not with the empty chat route.
+const AppContextMenu = lazyComponent(
+  async () => (await import('../context-menu/app-context-menu')).AppContextMenu
+)
+const AppPromptOverlays = lazyComponent(
+  async () => (await import('@/components/prompt-overlays')).AppPromptOverlays
+)
 import { registry } from '@/contrib/registry'
 import { LocalizedTabTitle, translateNow } from '@/i18n'
 import { NEW_SESSION_TITLE, sessionTitle as storedSessionTitle } from '@/lib/chat-runtime'
@@ -55,6 +71,7 @@ import {
   LayoutDashboard,
   PanelBottom,
   PanelTop,
+  Terminal,
   Upload,
   Users,
   Zap
@@ -100,7 +117,6 @@ import { $portalShell } from '@/store/shell-variant'
 import { $statusbarShown, $statusbarVisible } from '@/store/statusbar-prefs'
 import { isAuxiliaryWindow, isBrowserWindow, isHudWindow, isMainWindow } from '@/store/windows'
 
-import { BrowserPopoutShell } from '../chat/browser-popout-shell'
 import type { SessionDragPayload } from '../chat/composer/inline-refs'
 import { watchPreviewTiles } from '../chat/preview-tile'
 import { watchRouteTiles } from '../chat/route-tile'
@@ -114,12 +130,10 @@ import {
   workspaceTabActions,
   WorkspaceTabMenu
 } from '../chat/session-tile'
-import { AppContextMenu } from '../context-menu/app-context-menu'
 import { usePresenceRoute } from '../hooks/use-presence-route'
 import { HudShell } from '../hud/hud-shell'
 import { installDesignSystemPaletteRow } from '../redesign/design-system/palette'
 import { $terminalCollapsedRail, $terminalTakeover, setTerminalTakeover } from '../right-sidebar/store'
-import { terminalPaletteToggle } from '../right-sidebar/terminal/reveal-focus'
 import { $workspaceIsPage, WORKSPACE_PAGE_HEADER_AREA } from '../routes'
 import { Butterbar } from '../shell/butterbar'
 import { TermsButterbar } from '../shell/terms-butterbar'
@@ -715,6 +729,18 @@ bindChatToolRouteCollapse()
 $profiles.subscribe(profiles => setModeContext({ profileCount: profiles.length }))
 $connectionsRegistry.subscribe(registry => setModeContext({ connectionCount: registry?.connections.length ?? 0 }))
 // ⌘K door onto the same pane the keybind and statusbar pill flip.
+// ODL-988: the toggle lives in the terminal's own chunk, loaded on invoke.
+const terminalPaletteToggle = paletteToggle({
+  id: 'view.showTerminal',
+  label: 'Toggle terminal',
+  action: 'view.showTerminal',
+  icon: Terminal,
+  keywords: ['terminal', 'shell', 'console', 'pty'],
+  get: () => isPaneVisible('terminal'),
+  set: () => {
+    void import('../right-sidebar/terminal/reveal-focus').then(m => m.toggleTerminalPane())
+  }
+})
 registry.register(terminalPaletteToggle)
 
 // Logs are ⌘K-ONLY chrome: the pane contribution EXISTS only while $logsOpen

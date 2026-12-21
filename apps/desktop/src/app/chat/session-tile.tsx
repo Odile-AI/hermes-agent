@@ -89,7 +89,14 @@ import { SessionStatusDot } from './session-status-dot'
 import { useSessionTileActions } from './session-tile-actions'
 import { tileOwnerRoute } from './session-tile-owner'
 import { reasoningEffortPending, type SessionView, SessionViewProvider } from './session-view'
-import { SessionActionsMenu, SessionContextMenu } from './sidebar/session-actions-menu'
+import { lazyComponent } from '@/lib/lazy-view'
+// ODL-988: the session action/context menus load when opened.
+const SessionActionsMenu = lazyComponent(
+  async () => (await import('./sidebar/session-actions-menu')).SessionActionsMenu
+)
+const SessionContextMenu = lazyComponent(
+  async () => (await import('./sidebar/session-actions-menu')).SessionContextMenu
+)
 import { lastVisibleMessageIsUser } from './thread-loading'
 
 import { ChatView } from '.'

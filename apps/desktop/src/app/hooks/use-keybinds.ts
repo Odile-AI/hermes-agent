@@ -5,8 +5,6 @@ import { closeActiveTab } from '@/app/chat/close-tab'
 import { hudTargetSessionId } from '@/app/hud/handoff'
 import { toggleDeveloperToolPanel } from '@/app/redesign/developer-tool-panel'
 import { setTerminalTakeover } from '@/app/right-sidebar/store'
-import { toggleTerminalPane } from '@/app/right-sidebar/terminal/reveal-focus'
-import { closeActiveTerminal, createTerminal, cycleTerminal } from '@/app/right-sidebar/terminal/terminals'
 import { appViewForPath, isOverlayView } from '@/app/routes'
 import { focusSettingsPageSearch } from '@/app/settings/page-search-focus'
 import { goBack, historyForward } from '@/app/shell/history-position'
@@ -486,7 +484,7 @@ export function useKeybinds(deps: KeybindRuntimeDeps): void {
       if (layoutHasRightSide()) {
         toggleRightSide()
       } else {
-        toggleTerminalPane()
+        void import('@/app/right-sidebar/terminal/reveal-focus').then(m => m.toggleTerminalPane())
       }
     },
     'view.toggleReview': toggleFocusedReview,
@@ -500,19 +498,34 @@ export function useKeybinds(deps: KeybindRuntimeDeps): void {
     'view.showFiles': showFiles,
     'view.showBrowser': toggleBrowserTab,
     'view.toggleHud': () => toggleHud(hudTargetSessionId()),
-    'view.showTerminal': () => toggleTerminalPane(),
+    'view.showTerminal': () => {
+      // ODL-988: terminal chunks load when the pane is opened by keybind.
+      void import('@/app/right-sidebar/terminal/reveal-focus').then(m => m.toggleTerminalPane())
+    },
     // Create first so the pane's open-effect ensure sees a non-empty set and
     // doesn't also spawn one — net effect is exactly one fresh terminal.
     'view.newTerminal': () => {
-      createTerminal()
+      void import('@/app/right-sidebar/terminal/terminals').then(m => m.createTerminal())
       setTerminalTakeover(true)
     },
     // Switch / close only act while the terminal is actually ON SCREEN — ask
     // the tree, not the toggle store (which stays true behind a stacked
     // sibling tab or a minimized zone).
-    'view.nextTerminal': () => isPaneVisible('terminal') && cycleTerminal(1),
-    'view.prevTerminal': () => isPaneVisible('terminal') && cycleTerminal(-1),
-    'view.closeTerminal': () => isPaneVisible('terminal') && closeActiveTerminal(),
+    'view.nextTerminal': () => {
+      if (isPaneVisible('terminal')) {
+        void import('@/app/right-sidebar/terminal/terminals').then(m => m.cycleTerminal(1))
+      }
+    },
+    'view.prevTerminal': () => {
+      if (isPaneVisible('terminal')) {
+        void import('@/app/right-sidebar/terminal/terminals').then(m => m.cycleTerminal(-1))
+      }
+    },
+    'view.closeTerminal': () => {
+      if (isPaneVisible('terminal')) {
+        void import('@/app/right-sidebar/terminal/terminals').then(m => m.closeActiveTerminal())
+      }
+    },
     'view.flipPanes': togglePanesFlipped,
     // ⌘W: close the focused tab (terminal / preview target / zone tree tab).
     // On the main tab with session tabs stacked, it shifts the next one in —

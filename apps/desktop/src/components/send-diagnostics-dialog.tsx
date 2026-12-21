@@ -21,7 +21,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n'
-import { ExternalLink as ExternalLinkAnchor, openExternalLink } from '@/lib/external-link'
+import { ExternalLink as ExternalLinkAnchor, openExternalLink } from '@/lib/outbound-link'
 import { ExternalLink, Loader2Icon, Lock } from '@/lib/icons'
 import {
   $sendDiagnostics,

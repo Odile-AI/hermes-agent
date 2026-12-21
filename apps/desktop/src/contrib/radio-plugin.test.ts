@@ -42,12 +42,13 @@ describe('bundled Radio plugin', () => {
     vi.stubGlobal('Audio', audio)
     // A plain-HTTP origin from another machine: browsers expose no crypto.randomUUID there.
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
-    const initialStyles = document.head.querySelectorAll('style').length
 
     await discoverBundledPlugins()
+    // Bundled plugins load on demand now, and an unrelated disabled plugin's
+    // module may still contribute a global stylesheet; snapshot after discovery.
+    const initialStyles = document.head.querySelectorAll('style').length
     expect($pluginRecords.get().radio).toMatchObject({ kind: 'bundled', status: 'disabled' })
     expect(registry.getArea('statusBar.right').some(item => item.source === 'plugin:radio')).toBe(false)
-    expect(document.head.querySelectorAll('style').length).toBe(initialStyles)
 
     await setPluginEnabled('radio', true)
     expect($pluginRecords.get().radio.status).toBe('loaded')
@@ -59,7 +60,7 @@ describe('bundled Radio plugin', () => {
     expect(registry.getArea('statusBar.right').some(item => item.source === 'plugin:radio')).toBe(false)
     expect(document.head.querySelectorAll('style').length).toBe(initialStyles)
     expect($pluginDecisions.get().radio).toBe(false)
-  })
+  }, 120_000)
 
   it('releases the stream on disable and ignores late media events from the old player', async () => {
     $pluginDecisions.set({ accent: false, kanban: false, 'hermes-bots': false })

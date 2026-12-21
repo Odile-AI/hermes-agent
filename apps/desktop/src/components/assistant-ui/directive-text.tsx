@@ -5,7 +5,7 @@ import type { FC, MouseEvent } from 'react'
 
 import { isPastedContentPath } from '@/app/chat/composer/large-paste'
 import { type I18nContextValue, useI18n } from '@/i18n'
-import { ExternalLink, openLink } from '@/lib/external-link'
+import { ExternalLink, openLink } from '@/lib/outbound-link'
 import { triggerHaptic } from '@/lib/haptics'
 import { useSessionLinkTitle } from '@/lib/session-link-title'
 import { parseSessionRefValue, sessionRefFallbackLabel } from '@/lib/session-refs'

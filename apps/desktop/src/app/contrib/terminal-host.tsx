@@ -1,5 +1,16 @@
-import { PersistentTerminal } from '@/app/right-sidebar/terminal/persistent'
+import { useEffect, useState } from 'react'
+import { useStore } from '@nanostores/react'
+
+import { lazyComponent } from '@/lib/lazy-view'
+import { $terminalTakeover } from '@/app/right-sidebar/store'
 import { isBrowserWindow, isHudWindow } from '@/store/windows'
+
+// ODL-988: the xterm host (and the terminal store it imports) loads the first
+// time a terminal pane opens, not with the chat entry. Once opened it stays
+// mounted so the shells survive hiding the pane.
+const PersistentTerminal = lazyComponent(
+  async () => (await import('@/app/right-sidebar/terminal/persistent')).PersistentTerminal
+)
 
 /**
  * The persistent xterm host, delivered as a shell SURFACE (`WiringApi.terminalHost`) rather than
@@ -9,7 +20,16 @@ import { isBrowserWindow, isHudWindow } from '@/store/windows'
  * no terminal pane to chase.
  */
 export function TerminalHostSurface({ onAddSelectionToChat }: { onAddSelectionToChat: (text: string, label?: string) => void }) {
-  return isHudWindow() || isBrowserWindow() ? null : (
+  const terminalTakeover = useStore($terminalTakeover)
+  const [everOpened, setEverOpened] = useState(false)
+
+  useEffect(() => {
+    if (terminalTakeover) {
+      setEverOpened(true)
+    }
+  }, [terminalTakeover])
+
+  return isHudWindow() || isBrowserWindow() || !(everOpened || terminalTakeover) ? null : (
     <PersistentTerminal onAddSelectionToChat={onAddSelectionToChat} />
   )
 }

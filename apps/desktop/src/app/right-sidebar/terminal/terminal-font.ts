@@ -1,17 +1,21 @@
-import { atom } from 'nanostores'
-
 import { browserUiScale } from '@/lib/browser-zoom'
+import {
+  $terminalFontFamily,
+  BASE_TERMINAL_FONT_SIZE,
+  quoteSingleFamily,
+  resolveTerminalFontFamily
+} from '@/store/ui-fonts'
 
-export const BASE_TERMINAL_FONT_SIZE = 11
+export {
+  $terminalFontFamily,
+  BASE_TERMINAL_FONT_SIZE,
+  DEFAULT_TERMINAL_FONT_FAMILY,
+  normalizeTerminalFontFamily,
+  resolveTerminalFontFamily,
+  setTerminalFontFamilyFromConfig,
+  TERMINAL_FONT_SUGGESTIONS
+} from '@/store/ui-fonts'
 
-export const DEFAULT_TERMINAL_FONT_FAMILY = "'JetBrains Mono', 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace"
-
-/**
- * Resolve the emulator font size for the active Webapp UI scale. Because
- * `[data-xterm-host]` counter-zooms back to effective 1× CSS zoom so xterm's
- * WebGL canvas and pointer mapper stay in 1:1 coordinate space, scaling the
- * font size preserves perceived size with native-DPI glyph rendering.
- */
 export function scaledTerminalFontSize(scale?: number): number {
   // Read `--browser-ui-scale` (via element-less browserUiScale()), not
   // `documentElement.currentCSSZoom`: in Blink, `currentCSSZoom` lags a live
@@ -21,47 +25,6 @@ export function scaledTerminalFontSize(scale?: number): number {
   const factor = Number.isFinite(resolved) && resolved > 0 ? resolved : 1
 
   return Math.max(1, Math.round(BASE_TERMINAL_FONT_SIZE * factor * 100) / 100)
-}
-
-export const TERMINAL_FONT_SUGGESTIONS = [
-  'MesloLGS NF',
-  'JetBrainsMono Nerd Font',
-  'CaskaydiaCove Nerd Font',
-  'FiraCode Nerd Font',
-  'Hack Nerd Font',
-  'SauceCodePro Nerd Font',
-  'JetBrains Mono',
-  'SF Mono',
-  'Menlo',
-  'Cascadia Code'
-] as const
-
-/** The profile-backed value as written in config.yaml. Empty means bundled default. */
-export const $terminalFontFamily = atom('')
-
-export function normalizeTerminalFontFamily(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
-
-function quoteSingleFamily(value: string): string {
-  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
-}
-
-/** Accept a friendly single family name or an authored CSS font stack. */
-export function resolveTerminalFontFamily(value: unknown): string {
-  const configured = normalizeTerminalFontFamily(value)
-
-  if (!configured) {
-    return DEFAULT_TERMINAL_FONT_FAMILY
-  }
-
-  const preferred = configured.includes(',') || /['"]/.test(configured) ? configured : quoteSingleFamily(configured)
-
-  return `${preferred}, ${DEFAULT_TERMINAL_FONT_FAMILY}`
-}
-
-export function setTerminalFontFamilyFromConfig(value: unknown): void {
-  $terminalFontFamily.set(normalizeTerminalFontFamily(value))
 }
 
 let terminalFontPrewarmStarted = false

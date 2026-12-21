@@ -27,7 +27,6 @@ import {
   invokePluginNotifyActivate,
   respondToApprovalAction
 } from '@/store/native-notifications'
-import { requestPluginCatalogInstallFromDeepLink } from '@/store/plugin-catalog-install'
 import { openPluginInstallRequest } from '@/store/plugin-install-request'
 import { openFolderAsProject } from '@/store/projects'
 import {
@@ -519,7 +518,11 @@ export function useDesktopIntegrations({
       }
 
       if (action.type === 'plugin-catalog-install') {
-        void requestPluginCatalogInstallFromDeepLink(action.name)
+        // ODL-988: the catalog-install store is a plugin surface; load it on
+        // the deep link, not with the chat entry.
+        void import('@/store/plugin-catalog-install').then(m =>
+          m.requestPluginCatalogInstallFromDeepLink(action.name)
+        )
 
         return
       }

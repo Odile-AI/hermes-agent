@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { type SetupField, SetupFieldList } from '@/components/ui/setup-field-list'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
-import { ExternalLink } from '@/lib/external-link'
+import { ExternalLink } from '@/lib/outbound-link'
 import { cn } from '@/lib/utils'
 import { COMMIT_SHA_RE } from '@/store/agent-plugins'
 import type { CatalogEntry } from '@/store/connection-request'

@@ -1,6 +1,11 @@
 import type { ComponentProps } from 'react'
 
-import { DesktopInstallOverlay } from '@/components/desktop-install-overlay'
+import { lazyComponent } from '@/lib/lazy-view'
+// ODL-988: the desktop-install offer overlay loads when it is shown, not with
+// the app shell.
+const DesktopInstallOverlay = lazyComponent(
+  async () => (await import('@/components/desktop-install-overlay')).DesktopInstallOverlay
+)
 import { FreeTierSignInDialog } from '@/components/free-tier/sign-in-dialog'
 import { DesktopOnboardingOverlay } from '@/components/onboarding'
 import { OnboardingEnd } from '@/components/onboarding/onboarding-end'

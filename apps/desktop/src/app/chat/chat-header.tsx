@@ -13,7 +13,11 @@ import type { SessionInfo } from '@/types/hermes'
 import { titlebarHeaderBaseClass, titlebarHeaderShadowClass, titlebarHeaderTitleClass } from '../shell/titlebar'
 
 import { ProfileTag } from './profile-tag'
-import { SessionActionsMenu } from './sidebar/session-actions-menu'
+import { lazyComponent } from '@/lib/lazy-view'
+// ODL-988: the session action menu loads when opened.
+const SessionActionsMenu = lazyComponent(
+  async () => (await import('./sidebar/session-actions-menu')).SessionActionsMenu
+)
 
 export interface ChatHeaderProps {
   activeSessionId: null | string

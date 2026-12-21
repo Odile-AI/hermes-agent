@@ -8,7 +8,7 @@ import { Codicon } from '@/components/ui/codicon'
 import { Tip } from '@/components/ui/tooltip'
 import { useImageDownload } from '@/hooks/use-image-download'
 import { useI18n } from '@/i18n'
-import { ExternalLink } from '@/lib/external-link'
+import { ExternalLink } from '@/lib/outbound-link'
 import { type Listing, parseListings, specLine } from '@/lib/listing-embed'
 import { cn } from '@/lib/utils'
 

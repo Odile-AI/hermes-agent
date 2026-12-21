@@ -7,15 +7,21 @@ import type { FC } from 'react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 
 import { useSessionView } from '@/app/chat/session-view'
-import { MediaPlaybackAttachment, OpenMediaFailedNote, useOpenMediaFile } from '@/components/chat/media-attachment'
+import { OpenMediaFailedNote, useOpenMediaFile } from '@/components/chat/media-open'
 import { ZoomableImage } from '@/components/chat/zoomable-image'
 import { isReadFileErrorResult } from '@/lib/desktop-fs'
+import { lazyComponent } from '@/lib/lazy-view'
 import { extractEmbeddedImages } from '@/lib/embedded-images'
 import { downscaleDataUrlForPreview, FALLBACK_PLACEHOLDER } from '@/lib/image-resize'
 import { gatewayMediaDataUrl, isBlockedRemoteFileMediaPath, isRemoteGateway, mediaKind, mediaName } from '@/lib/media'
 
 import { DirectiveChip, hermesDirectiveFormatter, SessionRefChip, SlashChip } from './directive-text'
 import { unwrapReferenceValue } from './reference-kinds'
+
+// ODL-988: the audio/video player chunk loads only when a directive carries one.
+const MediaPlaybackAttachment = lazyComponent(
+  async () => (await import('@/components/chat/media-attachment')).MediaPlaybackAttachment
+)
 
 /*
  * The sent-message renderer for directive text. It lives apart from the

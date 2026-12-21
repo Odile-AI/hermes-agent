@@ -3,7 +3,6 @@ import { useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 import { hudTargetSessionId } from '@/app/hud/handoff'
-import { toggleTerminalPane } from '@/app/right-sidebar/terminal/reveal-focus'
 import { $workspaceIsPage, appViewForPath, isOverlayView, SETTINGS_ROUTE } from '@/app/routes'
 import { $openSheet, toggleShellSheet } from '@/app/shell/shell-sheet'
 import { useSidebarEdges } from '@/app/shell/titlebar-controls'
@@ -589,7 +588,11 @@ function PortalViewMenu() {
           <span className="flex-1">{t.titlebar.showRightSidebar.replace(/^Show\s+/i, '')}</span>
           {right.open && <Codicon className="text-(--portal-text-brand)" name="check" size="0.8125rem" />}
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => toggleTerminalPane()}>
+        <DropdownMenuItem
+          onSelect={() => {
+            void import('@/app/right-sidebar/terminal/reveal-focus').then(m => m.toggleTerminalPane())
+          }}
+        >
           <Codicon name="terminal" />
           <span className="flex-1">{t.sidebar.terminal}</span>
           {terminalOpen && <Codicon className="text-(--portal-text-brand)" name="check" size="0.8125rem" />}

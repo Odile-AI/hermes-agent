@@ -3,7 +3,7 @@ import type { MouseEvent } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
-import { openExternalLink } from '@/lib/external-link'
+import { openExternalLink } from '@/lib/outbound-link'
 import { isBrowserHostedDesktop } from '@/lib/platform'
 import { $cloudWebAppUrl, $webAppNudgeDismissed, dismissWebAppNudge } from '@/store/web-app-nudge'
 

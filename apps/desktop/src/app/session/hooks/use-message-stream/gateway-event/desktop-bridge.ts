@@ -1,5 +1,3 @@
-import { writeAgentTerminalChunk } from '@/app/right-sidebar/terminal/agent-terminal-stream'
-import { closeAgentTerminalByProc } from '@/app/right-sidebar/terminal/terminals'
 import { ensureBackgroundProcessListed } from '@/store/composer-status'
 import { revealDesktopPaneForSession } from '@/store/pane-focus'
 import { reactionOverlayScope, recordAgentReaction } from '@/store/reactions-local'
@@ -12,7 +10,10 @@ const DESKTOP_BRIDGE_HANDLERS: Record<string, (ctx: GatewayEventContext) => void
   'agent.terminal.output': ({ payload, sessionId }) => {
     const processId = payload?.process_id ?? ''
     // Live chunk from a background process → its read-only agent terminal tab.
-    writeAgentTerminalChunk(processId, payload?.chunk ?? '')
+    // ODL-988: the terminal stream store loads on the first terminal event.
+    void import('@/app/right-sidebar/terminal/agent-terminal-stream').then(m =>
+      m.writeAgentTerminalChunk(processId, payload?.chunk ?? '')
+    )
 
     if (sessionId && processId) {
       ensureBackgroundProcessListed(sessionId, processId)
@@ -22,7 +23,7 @@ const DESKTOP_BRIDGE_HANDLERS: Record<string, (ctx: GatewayEventContext) => void
   'terminal.close': ({ payload }) => {
     // Agent closed its own read-only tab via the desktop-gated close_terminal tool.
     // The process is untouched — this only drops the view.
-    closeAgentTerminalByProc(payload?.process_id ?? '')
+    void import('@/app/right-sidebar/terminal/terminals').then(m => m.closeAgentTerminalByProc(payload?.process_id ?? ''))
   },
 
   'tip.show': ({ payload, isActiveEvent }) => {

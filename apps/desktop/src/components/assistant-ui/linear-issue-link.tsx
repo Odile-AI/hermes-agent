@@ -34,7 +34,7 @@ import { useI18n } from '@/i18n'
 import type { LinearIssueLinkCopy } from '@/i18n/types_linear_issue'
 import { browserUiScale, layoutViewport, onBrowserZoomSettled, toLayoutRect } from '@/lib/browser-zoom'
 import { ESCAPE_PRIORITY, isTopEscapeLayer, pushEscapeLayer } from '@/lib/escape-layers'
-import { ExternalLink } from '@/lib/external-link'
+import { ExternalLink } from '@/lib/outbound-link'
 import { OVERLAY_SURFACE } from '@/lib/keybinds/combo'
 import {
   isRestatedLinearIssueLabel,

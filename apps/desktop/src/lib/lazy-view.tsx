@@ -6,6 +6,31 @@ export interface LazyView<P extends object> {
   preload: () => Promise<ComponentType<P>>
 }
 
+// Every lazy view registers its warm-up here. Tests call `preloadAllLazyViews()`
+// so a render can assert synchronously; production never calls it.
+const lazyPreloaders = new Set<() => Promise<unknown>>()
+
+export async function preloadAllLazyViews(): Promise<void> {
+  // Loading one lazy view can register nested ones (a lazily loaded message
+  // renderer declares its own lazy markdown/link children), so warm in passes
+  // until the registry stops growing.
+  let warmed = 0
+  for (let pass = 0; pass < 6; pass++) {
+    const pending = [...lazyPreloaders]
+    if (pending.length === warmed) {
+      break
+    }
+    warmed = pending.length
+    await Promise.all(
+      pending.map(preload =>
+        preload().catch(() => {
+          // A chunk that fails to load in one environment stays a normal suspension.
+        })
+      )
+    )
+  }
+}
+
 /**
  * A code-split view that renders synchronously once its chunk is in.
  *
@@ -33,6 +58,7 @@ export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>
   // loaded component itself: the lazy wrapper never commits, and the page never changes type
   // (which would remount it) once its chunk lands.
   const Suspending = lazy(async () => ({ default: await preload() }))
+  lazyPreloaders.add(preload)
 
   function LazyViewComponent(props: P) {
     // `loaded` is module state the compiler cannot see change; a memoized element could pin the

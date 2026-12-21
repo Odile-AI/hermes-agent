@@ -1,5 +1,4 @@
 import { mainChatOccupied } from '@/app/open-session'
-import { closeActiveTerminal } from '@/app/right-sidebar/terminal/terminals'
 import { $workspaceIsPage } from '@/app/routes'
 import { closeFocusedSessionTab, closeFocusedToolTab } from '@/components/pane-shell/tree/store'
 import { isFocusWithin } from '@/lib/keybinds/combo'
@@ -101,7 +100,9 @@ export function closeActiveTab(loadSessionIntoWorkspace?: LoadPromotedSession): 
   }
 
   if (isFocusWithin('[data-terminal]')) {
-    closeActiveTerminal()
+    // ODL-988: the terminal store and its xterm graph load when a terminal is
+    // actually closed, not with the chat entry.
+    void import('@/app/right-sidebar/terminal/terminals').then(m => m.closeActiveTerminal())
 
     return true
   }

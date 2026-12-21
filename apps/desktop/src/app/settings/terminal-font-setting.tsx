@@ -5,7 +5,7 @@ import {
   resolveTerminalFontFamily,
   setTerminalFontFamilyFromConfig,
   TERMINAL_FONT_SUGGESTIONS
-} from '@/app/right-sidebar/terminal/terminal-font'
+} from '@/store/ui-fonts'
 import { Button } from '@/components/ui/button'
 import { saveHermesConfig } from '@/hermes'
 import { useI18n } from '@/i18n'

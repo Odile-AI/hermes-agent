@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n'
-import { ExternalLink } from '@/lib/external-link'
+import { ExternalLink } from '@/lib/outbound-link'
 import { SHARED_METRICS_DOCS_URL, type SharedMetricsChoice } from '@/store/shared-metrics'
 
 import { useUsageStatsCopy } from './usage-stats-copy'

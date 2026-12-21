@@ -28,7 +28,7 @@ import { useI18n } from '@/i18n'
 import type { GithubPrLinkCopy } from '@/i18n/types_github_pr'
 import { browserUiScale, layoutViewport, onBrowserZoomSettled, toLayoutRect } from '@/lib/browser-zoom'
 import { ESCAPE_PRIORITY, isTopEscapeLayer, pushEscapeLayer } from '@/lib/escape-layers'
-import { ExternalLink } from '@/lib/external-link'
+import { ExternalLink } from '@/lib/outbound-link'
 import {
   type GithubPrPreview,
   type GithubPrRef,

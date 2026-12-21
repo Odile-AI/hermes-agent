@@ -49,7 +49,12 @@ import {
 import { isSecondaryWindow } from '@/store/windows'
 
 import { MessageRenderBoundary } from '../message-render-boundary'
-import { PendingApprovalStack } from '../tool/approval'
+import { lazyComponent } from '@/lib/lazy-view'
+// ODL-988: the approval UI (forms, diff views, dialogs) is heavy and only
+// mounts when the session has a pending approval.
+const PendingApprovalStack = lazyComponent(
+  async () => (await import('../tool/approval')).PendingApprovalStack
+)
 
 import { spliceBranchForkMarker, useThreadBranchFork } from './fork-marker'
 import { threadJumpAnimation } from './jump-scroll'

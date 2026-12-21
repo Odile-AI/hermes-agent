@@ -53,7 +53,10 @@ import {
   SidebarRowShell
 } from './chrome'
 import { shellOwnsPress } from './reorderable-list'
-import { SessionActionsMenu, SessionContextMenu } from './session-actions-menu'
+import { lazyComponent } from '@/lib/lazy-view'
+// ODL-988: the session action/context menus load when opened.
+const SessionActionsMenu = lazyComponent(async () => (await import('./session-actions-menu')).SessionActionsMenu)
+const SessionContextMenu = lazyComponent(async () => (await import('./session-actions-menu')).SessionContextMenu)
 import { sessionRowDetails } from './session-row-details'
 import { resolveSessionRowClick } from './session-row-gesture'
 import { SessionRowSlot } from './session-row-slots'

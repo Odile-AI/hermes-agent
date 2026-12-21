@@ -1,6 +1,5 @@
 import { Fragment, memo, type ReactNode } from 'react'
 
-import { openAgentTerminal } from '@/app/right-sidebar/terminal/terminals'
 import { StatusPendingIcon } from '@/components/chat/status-pending-icon'
 import { StatusRow } from '@/components/chat/status-row'
 import { Codicon } from '@/components/ui/codicon'
@@ -110,7 +109,11 @@ function rowAffordances(
     return {
       action: action ?? null,
       canOpen: false,
-      onActivate: () => openAgentTerminal(item.id, item.title)
+      onActivate: () => {
+        // ODL-988: opening the read-only agent terminal loads the terminal
+        // chunk on the click, not with the chat entry.
+        void import('@/app/right-sidebar/terminal/terminals').then(m => m.openAgentTerminal(item.id, item.title))
+      }
     }
   }
 

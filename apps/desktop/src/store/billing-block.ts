@@ -1,7 +1,7 @@
 import type { BillingBlock } from '@hermes/shared'
 import { atom } from 'nanostores'
 
-import { openExternalLink } from '@/lib/external-link'
+import { openExternalLink } from '@/lib/outbound-link'
 
 /**
  * The active inference billing wall, if any. Set from the gateway

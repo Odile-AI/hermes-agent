@@ -1,9 +1,10 @@
 import { setTimeout as nodeSetTimeout } from 'node:timers'
 
 import { configure } from '@testing-library/react'
-import { afterAll, afterEach, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 
 import { loadAllBundledLocales } from './src/i18n/catalog'
+import { preloadAllLazyViews } from './src/lib/lazy-view'
 import { InertResizeObserver } from './src/test/jsdom'
 import {
   captureBaselineDomState,
@@ -21,6 +22,13 @@ globalThis.ResizeObserver ??= InertResizeObserver as unknown as typeof ResizeObs
 // memory at boot. Tests that render `initialLocale="zh"` (or iterate every
 // catalog synchronously) expect every locale present before the file runs.
 await loadAllBundledLocales()
+
+// ODL-988: code-split views suspend only for a genuinely missing chunk. Warm
+// every lazy view registered by this test file's imports before its first
+// render so component tests can keep asserting synchronously after mount.
+beforeAll(async () => {
+  await preloadAllLazyViews()
+}, 180_000)
 
 // Node 26 defines its own `localStorage` accessor on the global object, which
 // returns `undefined` unless the process was started with --localstorage-file

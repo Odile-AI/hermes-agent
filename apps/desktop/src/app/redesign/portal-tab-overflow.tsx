@@ -1,7 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { toggleTerminalPane } from '@/app/right-sidebar/terminal/reveal-focus'
 import { toggleLayoutEditMode } from '@/components/pane-shell/edit-mode'
 import { $paneVisible, activateTreePane, closeTabPane, revealTreePane } from '@/components/pane-shell/tree/store'
 import { Button } from '@/components/ui/button'
@@ -307,7 +306,10 @@ export function PortalPanelAddToolMenu({ groupId, shownPanes }: { groupId: strin
       id: 'terminal',
       label: t.sidebar.terminal,
       open: terminalOpen,
-      onSelect: () => openOrFocus('terminal', terminalOpen, () => toggleTerminalPane())
+      onSelect: () =>
+        openOrFocus('terminal', terminalOpen, () => {
+          void import('@/app/right-sidebar/terminal/reveal-focus').then(m => m.toggleTerminalPane())
+        })
     },
     {
       icon: 'git-compare',

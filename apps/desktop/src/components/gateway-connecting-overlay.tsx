@@ -15,8 +15,11 @@ import { cn } from '@/lib/utils'
 import type { MountedWingBreeze } from '@/lib/wing-breeze/dom'
 import downstrokeBursts from '@/lib/wing-breeze/downstroke-bursts.json'
 import type { DeepPartial, WingBreezeSettings } from '@/lib/wing-breeze/engine'
+import { lazyComponent } from '@/lib/lazy-view'
 import { useWingInk } from '@/lib/wing-breeze/portal-ink'
-import { WingBreeze } from '@/lib/wing-breeze/wing-breeze'
+// ODL-988: the canvas wing animation (engine + sprite data) only runs on the
+// connecting overlay; load it with the overlay, not the chat entry.
+const WingBreeze = lazyComponent(async () => (await import('@/lib/wing-breeze/wing-breeze')).WingBreeze)
 import { $desktopBoot, type DesktopBootState } from '@/store/boot'
 import { $gatewaySwitching } from '@/store/gateway-switch'
 import { $notifications } from '@/store/notifications'

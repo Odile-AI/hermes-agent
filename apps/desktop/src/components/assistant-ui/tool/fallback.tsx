@@ -20,13 +20,11 @@ import {
 
 import { useSessionView } from '@/app/chat/session-view'
 import { AnsiText } from '@/components/assistant-ui/ansi-text'
-import { MarkdownImage } from '@/components/assistant-ui/markdown-text'
 import { SET_THEME_TOOL, setThemeCall } from '@/components/assistant-ui/theme-picker/args'
 import { TimelineTimestamp } from '@/components/assistant-ui/thread/timeline-timestamp'
 import { useWorkFolded } from '@/components/assistant-ui/thread/turn-work-fold'
 import { useElapsedSeconds } from '@/components/chat/activity-timer'
 import { ActivityTimerText } from '@/components/chat/activity-timer-text'
-import { CompactMarkdown } from '@/components/chat/compact-markdown'
 import { FileDiffPanel } from '@/components/chat/diff-lines'
 import { DisclosureRow } from '@/components/chat/disclosure-row'
 import {
@@ -45,7 +43,8 @@ import { GlyphSpinner } from '@/components/ui/glyph-spinner'
 import { ToolIcon } from '@/components/ui/tool-icon'
 import { useI18n } from '@/i18n'
 import { connectorCalls, mcpTargets } from '@/lib/connector-tools'
-import { PrettyLink, LinkifiedText as SharedLinkifiedText, urlSlugTitleLabel } from '@/lib/external-link'
+import { lazyComponent } from '@/lib/lazy-view'
+import { urlSlugTitleLabel } from '@/lib/outbound-link'
 import { AlertCircle, CheckCircle2 } from '@/lib/icons'
 import { isVisibleWhenWorkFolded } from '@/lib/tool-render-class'
 import { toolResultRecord } from '@/lib/tool-result-metadata'
@@ -67,6 +66,17 @@ import {
 } from '@/store/tool-view'
 
 import { isApprovalActivity, isCurrentTurnMessage } from './approval-activity'
+
+// ODL-988: a tool row's rich children (markdown/KaTeX, the compact markdown
+// card, brand-icon links) load only when such a row renders, so this module's
+// helpers the boot graph imports (tool-activity, run-summary, targets) do not
+// drag the chat-render stack into the first route.
+const PrettyLink = lazyComponent(async () => (await import('@/lib/external-link')).PrettyLink)
+const SharedLinkifiedText = lazyComponent(async () => (await import('@/lib/external-link')).LinkifiedText)
+const CompactMarkdown = lazyComponent(async () => (await import('@/components/chat/compact-markdown')).CompactMarkdown)
+const MarkdownImage = lazyComponent(
+  async () => (await import('@/components/assistant-ui/markdown-text')).MarkdownImage
+)
 import { DrawerSummary, TOOL_DRAWER_HEIGHT_EASE, TOOL_DRAWER_HEIGHT_MS, ToolDrawerBody, useDrawerMotionInstant } from './drawer'
 import {
   buildToolView,

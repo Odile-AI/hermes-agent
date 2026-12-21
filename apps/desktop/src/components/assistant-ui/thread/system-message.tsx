@@ -4,7 +4,6 @@ import { type FC, useCallback, useRef, useState } from 'react'
 
 import { useSessionView } from '@/app/chat/session-view'
 import { failedTurnRetryAllowed } from '@/app/session/hooks/use-prompt-actions/utils'
-import { MarkdownTextContent } from '@/components/assistant-ui/markdown-text'
 import { messageContentText } from '@/components/assistant-ui/thread/content'
 import { PluginCardRow, useClaimedPluginCard } from '@/components/assistant-ui/thread/plugin-card'
 import { ReviewNote } from '@/components/assistant-ui/thread/review-note'
@@ -18,11 +17,19 @@ import { LogView } from '@/components/ui/log-view'
 import { ToolIcon } from '@/components/ui/tool-icon'
 import { useI18n } from '@/i18n'
 import type { FailedTurnRetry } from '@/lib/chat-messages'
-import { LinkifiedText } from '@/lib/external-link'
 import { triggerHaptic } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 import { $cronRunReadOnlyVerdicts, $readOnlyStoredTranscripts, isReadOnlyRuntimeId } from '@/store/read-only-transcript'
 import { isWatchWindow } from '@/store/windows'
+import { lazyComponent } from '@/lib/lazy-view'
+
+// ODL-988: the markdown/KaTeX stack and the brand-icon link table load for a
+// system row that needs them, not with the empty chat route — this module's
+// light helpers (content, transcript window) are on the boot graph.
+const MarkdownTextContent = lazyComponent(
+  async () => (await import('@/components/assistant-ui/markdown-text')).MarkdownTextContent
+)
+const LinkifiedText = lazyComponent(async () => (await import('@/lib/external-link')).LinkifiedText)
 
 const SLASH_STATUS_RE = /^slash:(?<command>\/[^\n]+)\n(?<output>[\s\S]*)$/
 const STEER_NOTE_RE = /^steer:(?<text>[\s\S]+)$/

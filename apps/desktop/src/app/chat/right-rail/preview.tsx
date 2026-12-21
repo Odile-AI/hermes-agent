@@ -3,9 +3,12 @@ import { useEffect } from 'react'
 
 import { $restartPreviewServer } from '@/app/contrib/panes'
 import { $previewReloadRequest, $previewTabs, adoptPersistedBrowserTab } from '@/store/preview'
+import { lazyComponent } from '@/lib/lazy-view'
 import { isBrowserWindow } from '@/store/windows'
 
-import { PreviewPane } from './preview-pane'
+// ODL-988: the preview pane's webview/browser-bar/editor stack loads when a
+// preview tab is rendered (or the `?win=browser` shell mounts), not at boot.
+const PreviewPane = lazyComponent(async () => (await import('./preview-pane')).PreviewPane)
 
 interface PreviewTilePaneProps {
   /** The tab's own Close, for body states that offer one (a failed load). */

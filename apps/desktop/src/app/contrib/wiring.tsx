@@ -127,7 +127,6 @@ import { PortalStatusBar } from '../redesign/portal-status-bar'
 import { FileActionDialogs } from '../right-sidebar/file-actions'
 import { RemoteFolderPicker } from '../right-sidebar/files/remote-picker'
 import { resetProjectTreeState } from '../right-sidebar/files/use-project-tree'
-import { closeAllTerminals } from '../right-sidebar/terminal/terminals'
 import {
   CRON_ROUTE,
   routeSessionId,
@@ -239,10 +238,6 @@ function PortalStatusBarSource(props: {
   commandCenterOpen: boolean
 }) {
   const advanced = useStore($showsAdvancedChrome)
-  const commandPaletteOpen = useStore($commandPaletteOpen)
-  const petGenerateOpen = useStore($petGenerateOpen)
-  const pluginInstallRequest = useStore($pluginInstallRequest)
-  const updateOverlayOpen = useStore($updateOverlayOpen)
   const open = useStore($portalStatusBarOpen)
 
   return <PortalStatusBar>{advanced && open && <StatusbarSurface {...props} chatStatus />}</PortalStatusBar>
@@ -481,6 +476,10 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   useRecoveryRequestToasts()
 
   const freshDraftReady = useStore($freshDraftReady)
+  const commandPaletteOpen = useStore($commandPaletteOpen)
+  const petGenerateOpen = useStore($petGenerateOpen)
+  const pluginInstallRequest = useStore($pluginInstallRequest)
+  const updateOverlayOpen = useStore($updateOverlayOpen)
   const resumeFailedSessionId = useStore($resumeFailedSessionId)
   const resumeExhaustedSessionId = useStore($resumeExhaustedSessionId)
   const sessionResumeRequest = useStore($sessionResumeRequest)
@@ -966,7 +965,8 @@ export function ContribWiring({ children }: { children: ReactNode }) {
       startFreshSessionDraft({ preserveRoute: true, workspaceTarget: null })
       resetOverlayReturnRoute()
       resetProjectTreeState()
-      closeAllTerminals()
+      // ODL-988: connection switch tears terminals down through the lazy chunk.
+      void import('../right-sidebar/terminal/terminals').then(m => m.closeAllTerminals())
       clearAgentPluginRestartsForConnectionSwitch()
     },
     handleGatewayEvent: handleGatewayEventWithPlugins,

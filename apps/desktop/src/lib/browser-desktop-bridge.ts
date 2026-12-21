@@ -24,7 +24,53 @@ import {
 } from '@/lib/browser-saved-connections'
 import { fetchMergedBrowserSessions } from '@/lib/browser-session-merge'
 import { browserFolderBasePath, createBrowserSettings } from '@/lib/browser-settings'
-import { createBrowserTerminal } from '@/lib/browser-terminal'
+
+/**
+ * ODL-988: the browser terminal API is only called when a terminal pane opens,
+ * so its module loads on the first call instead of joining the boot graph.
+ * Every method on the bridge's `terminal` is deferred through one cached
+ * import; listener registrations queue until the module lands and their
+ * returned unsubscribe is honoured either way.
+ */
+function createLazyBrowserTerminal(
+  options: Parameters<typeof import('./browser-terminal').createBrowserTerminal>[0]
+): Window['hermesDesktop']['terminal'] {
+  let pending: Promise<Window['hermesDesktop']['terminal']> | null = null
+  const load = () =>
+    (pending ??= import('./browser-terminal').then(m => m.createBrowserTerminal(options)))
+
+  const queue =
+    <T extends unknown[]>(register: (target: Window['hermesDesktop']['terminal'], ...args: T) => () => void) =>
+    (...args: T) => {
+      let live = true
+      let release: (() => void) | null = null
+      void load().then(target => {
+        if (!live) {
+          return
+        }
+        release = register(target, ...args)
+      })
+      return () => {
+        live = false
+        release?.()
+      }
+    }
+
+  return {
+    attach: async id => (await load()).attach(id),
+    cwd: async id => (await load()).cwd(id),
+    dispose: async id => (await load()).dispose(id),
+    detach: async id => (await (await load()).detach?.(id)) ?? true,
+    closeSaved: async restoreKey => (await (await load()).closeSaved?.(restoreKey)) ?? false,
+    onState: queue((target, id, callback) => target.onState?.(id, callback) ?? (() => undefined)),
+    onData: queue((target, id, callback) => target.onData(id, callback)),
+    onExit: queue((target, id, callback) => target.onExit(id, callback)),
+    resize: async (id, size) => (await load()).resize(id, size),
+    start: async startOptions => (await load()).start(startOptions),
+    write: async (id, data) => (await load()).write(id, data)
+  } as Window['hermesDesktop']['terminal']
+}
+
 import {
   browserApi,
   type BrowserBootstrap,
@@ -330,7 +376,7 @@ export function installBrowserDesktopBridge(): boolean {
 
       return true
     },
-    terminal: createBrowserTerminal({
+    terminal: createLazyBrowserTerminal({
       basePath: bootstrap.basePath,
       currentProfile,
       currentConnection: activeConnectionId,

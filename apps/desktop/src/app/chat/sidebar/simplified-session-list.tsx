@@ -88,7 +88,10 @@ import {
 import { PortalTypeLabel } from './portal/portal-type-label'
 import { deleteProvisionalChat, NEW_SESSION_DRAFT_ID } from './provisional-chats'
 import { type OutsideDrop, ReorderableList, shellOwnsPress, useSortableBindings } from './reorderable-list'
-import { SessionActionsMenu, SessionContextMenu } from './session-actions-menu'
+import { lazyComponent } from '@/lib/lazy-view'
+// ODL-988: the session action/context menus load when opened.
+const SessionActionsMenu = lazyComponent(async () => (await import('./session-actions-menu')).SessionActionsMenu)
+const SessionContextMenu = lazyComponent(async () => (await import('./session-actions-menu')).SessionContextMenu)
 import { resolveSessionRowClick } from './session-row-gesture'
 import { SessionRowSlot } from './session-row-slots'
 import { sessionRowKey } from './simplified-session-identity'
