@@ -1024,6 +1024,7 @@ def _denormalize_config_from_web(config: dict[str, Any]) -> dict[str, Any]:
     from hermes_cli.config import load_config
     config = dict(config)
     config.pop("_model_meta", None)
+    config.pop("saved_display_language", None)
 
     ctx_sent = "model_context_length" in config
     ctx_override = config.pop("model_context_length", 0)

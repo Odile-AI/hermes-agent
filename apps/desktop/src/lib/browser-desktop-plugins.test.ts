@@ -136,4 +136,16 @@ describe('browser-hosted Desktop plugins', () => {
     await expect(bridge.stopPreviewFileWatch?.('preview-1')).resolves.toBe(true)
     expect(previews.stopPreviewFileWatch).toHaveBeenCalledWith('preview-1')
   })
+
+  it('resolves the app-level plugin root once per page, not on every poll (ODL-991)', async () => {
+    const api = vi.fn(async () => ({ root: '/srv/.hermes/desktop-plugins' }))
+    const files = { readDir: vi.fn(), readFileText: vi.fn() }
+    const bridge = createBrowserDesktopPluginsBridge({ api: api as never, files: files as never })
+
+    await expect(bridge.desktopPluginsRoot?.()).resolves.toBe('/srv/.hermes/desktop-plugins')
+    await expect(bridge.desktopPluginsRoot?.()).resolves.toBe('/srv/.hermes/desktop-plugins')
+
+    expect(api).toHaveBeenCalledTimes(1)
+    expect(api).toHaveBeenCalledWith({ path: '/api/desktop-plugins/root' })
+  })
 })

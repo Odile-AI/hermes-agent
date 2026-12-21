@@ -38,9 +38,12 @@ const defaultConfigClient: I18nConfigClient = {
       return Promise.resolve({})
     }
 
-    // Merged defaults make an unset language indistinguishable from saved English.
-    // Older backends ignore the option and keep returning English as before.
-    return getHermesConfigRecord(undefined, { includeDefaults: false })
+    // One merged config read for the whole boot (ODL-991): `saved_display_language`
+    // on the response says whether display.language was actually written to
+    // config.yaml, so an untouched install still resolves the OS locale instead
+    // of reading the merged default "en" as a user choice. Older backends omit
+    // the field and keep the old display.language reading.
+    return getHermesConfigRecord()
   },
   saveConfig: config => {
     if (typeof window === 'undefined' || !window.hermesDesktop?.api) {
@@ -55,6 +58,12 @@ const defaultConfigClient: I18nConfigClient = {
 }
 
 export function getConfigDisplayLanguage(config: HermesConfigRecord): unknown {
+  // The server stamps the raw config.yaml value beside the merged record: a
+  // merged "en" is the default, not proof the user chose English.
+  if (Object.prototype.hasOwnProperty.call(config, 'saved_display_language')) {
+    return (config as { saved_display_language?: unknown }).saved_display_language
+  }
+
   return isRecord(config.display) ? config.display.language : undefined
 }
 

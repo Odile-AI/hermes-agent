@@ -59,14 +59,27 @@ def _inside_root(raw: str) -> tuple[Path, tuple[str, ...]]:
     return root.joinpath(*parts), parts
 
 
+def _list_entry(child: Path) -> dict:
+    is_dir = child.is_dir()
+    entry = {"name": child.name, "path": str(child), "isDirectory": is_dir}
+    if not is_dir:
+        # The Webapp has no fs-watch for plugin files (no Electron preview
+        # watcher); the 30 s fallback poll compares this signature to notice an
+        # edited plugin.js without re-reading an unchanged file (ODL-991).
+        try:
+            st = child.stat()
+            entry["mtimeMs"] = int(st.st_mtime * 1000)
+            entry["size"] = st.st_size
+        except OSError:
+            pass
+    return entry
+
+
 def _list(raw: str) -> dict:
     target, parts = _inside_root(raw)
     if len(parts) > 1 or not target.is_dir():
         raise HTTPException(status_code=404, detail="Not a desktop plugin folder")
-    entries = [
-        {"name": child.name, "path": str(target / child.name), "isDirectory": child.is_dir()}
-        for child in sorted(target.iterdir(), key=lambda child: child.name)
-    ]
+    entries = [_list_entry(child) for child in sorted(target.iterdir(), key=lambda child: child.name)]
     return {"entries": entries}
 
 

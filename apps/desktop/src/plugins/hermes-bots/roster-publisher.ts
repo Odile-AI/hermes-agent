@@ -11,10 +11,10 @@ type RosterSnapshot = Awaited<ReturnType<ReturnType<typeof rosterQueryOptions>['
 /**
  * The roster's publisher where the shell hosts no Bots pane (the redesign's Agents page): the
  * pane is otherwise the only thing that keeps the shared roster state live, and every other
- * reader — the redesign's agent rows and group chats, the chat-empty card, group membership,
- * hidden bots, Screen auto-raise — would see an empty roster. It observes the pane's own query
- * (same cache entry, same 5 s poll), re-keys with the active connection, refetches when the
- * socket opens, and publishes each new `profiles`/`sources` pair exactly as the pane does.
+ * and every other reader — the redesign's agent rows and group chats, the chat-empty card, group
+ * membership, hidden bots, Screen auto-raise — would see an empty roster. It observes the pane's own
+ * query (same cache entry), re-keys with the active connection, and refetches when the socket
+ * opens (plus the observer's mount/focus and mutation invalidations — event-driven, no poll).
  * Returns the stop function.
  */
 export function startRosterPublisher(): () => void {

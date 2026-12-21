@@ -80,7 +80,12 @@ export function createBrowserDesktopPluginsBridge({
       return { published, refused: [] }
     },
     desktopPluginsRoot: async () => {
-      root = (await api<{ root: string }>({ path: '/api/desktop-plugins/root' })).root
+      // The app-level root is fixed for this page's lifetime: resolve it once
+      // so every fallback disk poll is one readDir, not a root read + a list
+      // (ODL-991: idle traffic budget).
+      if (root === null) {
+        root = (await api<{ root: string }>({ path: '/api/desktop-plugins/root' })).root
+      }
 
       return root
     },

@@ -2,7 +2,7 @@ import { type MutableRefObject, useCallback, useRef, useState } from 'react'
 
 import { resolveOwnerNow } from '@/api/client'
 import { setTerminalFontFamilyFromConfig } from '@/app/right-sidebar/terminal/terminal-font'
-import { getHermesConfig, getHermesConfigDefaults } from '@/hermes'
+import { getHermesConfig } from '@/hermes'
 import { BUILTIN_PERSONALITIES, normalizePersonalityValue, personalityNamesFromConfig } from '@/lib/chat-runtime'
 import { composerServiceTier } from '@/lib/model-status-label'
 import { normalize } from '@/lib/text'
@@ -77,7 +77,10 @@ export function useHermesConfig({ activeSessionIdRef }: HermesConfigOptions) {
       const owner = resolveOwnerNow()
 
       try {
-        const [config, defaults] = await Promise.all([getHermesConfig(), getHermesConfigDefaults().catch(() => ({}))])
+        // One config read: DEFAULT_CONFIG already fills unset keys in the merged
+        // response; the defaults endpoint is only for a surface that resets to
+        // defaults (ODL-991 removed the second boot GET).
+        const config = await getHermesConfig()
 
         const canPublish = () => profileRefreshEpochRef.current === profileRefreshEpoch && shouldPublish()
 
@@ -101,12 +104,7 @@ export function useHermesConfig({ activeSessionIdRef }: HermesConfigOptions) {
         // Active sessions keep their per-session value; standalone falls back to config.
         setCurrentPersonality(prev => (activeSessionIdRef.current ? prev || personality : personality))
         setAvailablePersonalities([
-          ...new Set([
-            'none',
-            ...BUILTIN_PERSONALITIES,
-            ...personalityNamesFromConfig(defaults),
-            ...personalityNamesFromConfig(config)
-          ])
+          ...new Set(['none', ...BUILTIN_PERSONALITIES, ...personalityNamesFromConfig(config)])
         ])
 
         const reasoning = normalizeConfigEffort(config.agent?.reasoning_effort)
@@ -170,11 +168,11 @@ export function useHermesConfig({ activeSessionIdRef }: HermesConfigOptions) {
         }
 
         applyAutoSpeakFromConfig(config)
-        applyVoiceStopPhraseFromConfig(config, defaults)
+        applyVoiceStopPhraseFromConfig(config)
         applyBargeInEnabledFromConfig(config)
         applyBargeInThresholdFromConfig(config)
         applyThinkingSoundFromConfig(config)
-        applyVoiceSilenceMsFromConfig(config, defaults)
+        applyVoiceSilenceMsFromConfig(config)
         applyVoiceEndpointFromConfig(config)
         noteLiveGrantConfig(JSON.stringify(config.voice ?? {}))
         // Resolved server-side (mode + whether a key resolves); non-critical.

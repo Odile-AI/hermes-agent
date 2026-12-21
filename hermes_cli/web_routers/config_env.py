@@ -87,11 +87,22 @@ async def get_config(profile: Optional[str] = None, include_defaults: bool = Tru
     # the whole gateway for >1s. asyncio.to_thread copies the contextvar
     # context, so the profile override stays scoped to the worker thread.
     # Opt in to saved values so clients can distinguish user choices from defaults.
-    config = await scoped_to_thread(
-        profile, lambda: _normalize_config_for_web(load_config() if include_defaults else read_raw_config())
-    )
+    def read_config() -> Tuple[dict[str, Any], dict[str, Any]]:
+        raw = read_raw_config()
+        raw = raw if isinstance(raw, dict) else {}
+        return _normalize_config_for_web(load_config() if include_defaults else raw), raw
+
+    config, raw = await scoped_to_thread(profile, read_config)
     # Strip internal keys that the frontend shouldn't see or send back
-    return {k: v for k, v in config.items() if not k.startswith("_")}
+    result = {k: v for k, v in config.items() if not k.startswith("_")}
+    if include_defaults:
+        # A merged display.language is always "en" on an untouched install;
+        # clients that resolve the OS locale need the untouched value. One
+        # merged GET now carries both (ODL-991), so boot needs one config read.
+        display = raw.get("display")
+        saved = display.get("language") if isinstance(display, dict) else None
+        result["saved_display_language"] = saved.strip() if isinstance(saved, str) and saved.strip() else None
+    return result
 
 
 @config_router.get("/api/config/issues")

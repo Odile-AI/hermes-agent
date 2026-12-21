@@ -73,6 +73,11 @@ interface RelayLifecycle {
   /** Id of the sole connection whose roster clear went out; null once the peer set relays again. */
   rosterClearedFor: null | string
   rosterTimer: null | ReturnType<typeof setInterval>
+  /** Registry watch: removed on stop. While this shell can tell us the registry
+   *  changed, a single-connection install stops re-reading profile routes every
+   *  tick (ODL-991: that was two /api/profiles + a connection list per 30 s). */
+  peerWatchOff: null | (() => void)
+  peerless: boolean
 }
 
 const relay: RelayLifecycle = {
@@ -87,7 +92,9 @@ const relay: RelayLifecycle = {
   rosterBusy: false,
   rosterGeneration: 0,
   rosterClearedFor: null,
-  rosterTimer: null
+  rosterTimer: null,
+  peerWatchOff: null,
+  peerless: false
 }
 
 // Relay-route socket retention (#93594): connection id → release fn. While
@@ -419,7 +426,7 @@ const relayAgentsCache = new LruCache<string, RelayAgentRow[]>(RELAY_AGENTS_CACH
 
 /** Push every gateway the union roster of agents on the OTHER connections. */
 async function syncRelayRosters() {
-  if (relay.disposed || relay.rosterBusy || !relayBotModeOn()) {
+  if (relay.disposed || relay.rosterBusy || !relayBotModeOn() || relay.peerless) {
     return
   }
 
@@ -429,6 +436,10 @@ async function syncRelayRosters() {
 
   try {
     const connections = await relayConnections()
+
+    if (relay.peerWatchOff !== null) {
+      relay.peerless = peerCount(connections) < 2
+    }
 
     if (!isCurrent()) {
       return
@@ -591,7 +602,7 @@ function pinRelayEnvelopes(pending: Map<string, RelayPin>, envelopes: RelayEnvel
  *  connection's own socket; the reply (or error) is posted back to the
  *  sender gateway for its waiter. */
 async function drainRelayOutboxes() {
-  if (relay.disposed || !relayBotModeOn()) {
+  if (relay.disposed || !relayBotModeOn() || relay.peerless) {
     return
   }
 
@@ -610,6 +621,10 @@ async function drainRelayOutboxes() {
 
   try {
     const connections = await relayConnections()
+
+    if (relay.peerWatchOff !== null) {
+      relay.peerless = peerCount(connections) < 2
+    }
 
     if (generation !== relay.rosterGeneration) {return}
 
@@ -1027,7 +1042,21 @@ export function startBotRelay() {
     return
   }
 
+  // Single-connection installs have nothing to relay. When the shell exposes
+  // the registry change event, remember that answer and skip the periodic
+  // profile-route reads until the registry actually changes (ODL-991).
+  if (relay.peerWatchOff === null && typeof window !== 'undefined') {
+    const watch = window.hermesDesktop?.connections?.onChanged
+
+    if (typeof watch === 'function') {
+      relay.peerWatchOff = watch(() => {
+        relay.peerless = false
+      })
+    }
+  }
+
   if (relay.rosterTimer === null) {
+    relay.peerless = false
     relay.rosterTimer = setInterval(() => void syncRelayRosters(), RELAY_ROSTER_INTERVAL_MS)
     void syncRelayRosters()
   }
@@ -1100,4 +1129,16 @@ export function stopBotRelay() {
 
     relay.pushUnsub = null
   }
+
+  if (relay.peerWatchOff !== null) {
+    try {
+      relay.peerWatchOff()
+    } catch {
+      // Disposer from an older shell shape — never break teardown.
+    }
+
+    relay.peerWatchOff = null
+  }
+
+  relay.peerless = false
 }

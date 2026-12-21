@@ -414,6 +414,12 @@ export async function browserFetch(
   bootstrap: BrowserBootstrap,
   request: BrowserFetchRequest
 ): Promise<{ response: Response; text: string }> {
+  const isWrite = (request.method || 'GET').toUpperCase() !== 'GET'
+
+  if (isWrite) {
+    invalidateBrowserReadCache(request.path)
+  }
+
   const { abort, response } = await performAuthenticatedFetch(bootstrap, request)
 
   try {
@@ -444,6 +450,10 @@ export async function browserFetch(
     return { response, text }
   } finally {
     abort.cleanup()
+
+    if (isWrite) {
+      invalidateBrowserReadCache(request.path)
+    }
   }
 }
 
@@ -513,6 +523,110 @@ export class CloudMachineAsleepError extends Error {
 /** Marks a background read; the relay answers `machine_asleep` instead of waking a sleeping machine. */
 export const BACKGROUND_HEADER = 'X-Hermes-Background'
 
+// ── Boot burst coalescing (ODL-991) ────────────────────────────────────────
+// An idle boot mounts a dozen independent readers — locale, composer config,
+// settings prefetch, status, version, profile rail, connection registry — and
+// in the Webapp each one used to hit the same REST read on its own (measured
+// 2026-12-21: 5 /api/health, 5 merged + 2 raw /api/config, 3 defaults, 5
+// /api/profiles in the first eight seconds). These GETs are idempotent and
+// only a fraction of a second apart, so identical reads share one request for
+// a short sliding window; any write (PUT/PATCH/POST/DELETE) clears the window
+// so an edit is never answered from pre-edit bytes. Only the small boot-time
+// document set is eligible — never session transcripts, files, or streaming.
+const READ_COALESCE_MS = 3_000
+const READ_COALESCE_PATHS = new Set([
+  '/api/config',
+  '/api/config/defaults',
+  '/api/gateway-connections',
+  '/api/health',
+  '/api/profiles',
+  '/api/profiles/active',
+  '/api/status'
+])
+const readCache = new Map<string, { at: number; text: string }>()
+const readsInFlight = new Map<string, Promise<string>>()
+let readCacheGeneration = 0
+
+/** Drop every cached burst read (exported for tests). */
+export function clearBrowserReadCache(): void {
+  readCache.clear()
+  readsInFlight.clear()
+  readCacheGeneration += 1
+}
+
+/** A write invalidates only the cached reads its resource can change, so a
+ *  boot POST (last-used, socket ticket, owner backfill) does not re-open the
+ *  whole read burst. */
+function invalidateBrowserReadCache(writePath: string): void {
+  const path = writePath.split('?')[0]
+  const affected: string[] = []
+
+  if (path.startsWith('/api/config')) {
+    affected.push('/api/config', '/api/config/defaults')
+  } else if (path.startsWith('/api/gateway-connections')) {
+    affected.push('/api/gateway-connections')
+  } else if (path.startsWith('/api/profiles')) {
+    affected.push('/api/profiles', '/api/profiles/active')
+  }
+
+  if (affected.length === 0) {
+    return
+  }
+
+  let changed = false
+  const isAffected = (key: string) => affected.includes(key.split('\u0000')[0] ?? '')
+
+  for (const [key] of readCache) {
+    if (isAffected(key)) {
+      readCache.delete(key)
+      changed = true
+    }
+  }
+
+  for (const [key] of readsInFlight) {
+    if (isAffected(key)) {
+      readsInFlight.delete(key)
+      changed = true
+    }
+  }
+
+  if (changed) {
+    readCacheGeneration += 1
+  }
+}
+
+function readCoalesceKey(bootstrap: BrowserBootstrap, request: HermesApiRequest): null | string {
+  if ((request.method || 'GET').toUpperCase() !== 'GET' || request.body !== undefined || request.upload) {
+    return null
+  }
+
+  if (!READ_COALESCE_PATHS.has(request.path.split('?')[0])) {
+    return null
+  }
+
+  try {
+    const url = endpointUrl(request.path, bootstrap.basePath, request.profile)
+
+    // Resolve through the URL: `''` and `'/'` base paths describe the same
+    // endpoint (two boot readers used both and missed each other's cache).
+    return [url.pathname, url.search].join('\u0000')
+  } catch {
+    return null
+  }
+}
+
+function decodeBrowserJson<T>(text: string, path: string): T {
+  if (!text) {
+    return null as T
+  }
+
+  if (/^\s*<(?:!doctype|html)/i.test(text)) {
+    throw new Error(`Hermes API returned HTML for ${path}`)
+  }
+
+  return JSON.parse(text) as T
+}
+
 /** The relay's answer to a background read of a sleeping Hermes Cloud machine (nothing was sent). */
 export function isMachineAsleep(error: unknown): boolean {
   if (!(error instanceof BrowserApiError) || error.status !== 409) {
@@ -531,78 +645,134 @@ export async function browserApi<T>(
   request: HermesApiRequest,
   options?: { signal?: AbortSignal }
 ): Promise<T> {
-  const headers = new Headers()
-  let body: BodyInit | undefined
+  const method = (request.method || 'GET').toUpperCase()
+  const isWrite = method !== 'GET'
 
-  if (request.expectedTransferUrl !== undefined) {
-    if (!request.connectionId || !bootstrap.basePath.endsWith(`/api/relay/${encodeURIComponent(request.connectionId)}`)) {
-      throw new TransferTargetChanged()
-    }
-    headers.set('X-Hermes-Transfer-Url', request.expectedTransferUrl)
+  if (isWrite) {
+    invalidateBrowserReadCache(request.path)
   }
 
-  if (request.upload) {
-    const form = new FormData()
+  if (options?.signal?.aborted) {
+    throw abortReason(options.signal)
+  }
 
-    const blob = new Blob([request.upload.bytes], {
-      type: request.upload.contentType || 'application/octet-stream'
+  const cacheKey = readCoalesceKey(bootstrap, request)
+
+  if (cacheKey) {
+    const hit = readCache.get(cacheKey)
+
+    if (hit && Date.now() - hit.at < READ_COALESCE_MS) {
+      hit.at = Date.now()
+
+      return decodeBrowserJson<T>(hit.text, request.path)
+    }
+
+    const pending = readsInFlight.get(cacheKey)
+
+    if (pending) {
+      // One caller's abort must not cancel the shared read; it only stops
+      // waiting for it, while the other callers still get the response.
+      const shared = decodeBrowserJson<T>(await pending, request.path)
+
+      if (options?.signal?.aborted) {
+        throw abortReason(options.signal)
+      }
+
+      return shared
+    }
+  }
+
+  const generation = readCacheGeneration
+  const read = (async (): Promise<string> => {
+    const headers = new Headers()
+    let body: BodyInit | undefined
+
+    if (request.expectedTransferUrl !== undefined) {
+      if (!request.connectionId || !bootstrap.basePath.endsWith(`/api/relay/${encodeURIComponent(request.connectionId)}`)) {
+        throw new TransferTargetChanged()
+      }
+      headers.set('X-Hermes-Transfer-Url', request.expectedTransferUrl)
+    }
+
+    if (request.upload) {
+      const form = new FormData()
+
+      const blob = new Blob([request.upload.bytes], {
+        type: request.upload.contentType || 'application/octet-stream'
+      })
+
+      form.append('file', blob, request.upload.filename || 'file')
+      body = form
+    } else if (request.body !== undefined) {
+      headers.set('Content-Type', 'application/json')
+      body = JSON.stringify(request.body)
+    }
+
+    // A background read (no user asked for it): the serving gateway's relay does not wake a sleeping
+    // Hermes Cloud machine for it (`webapp_relay_proxy.BACKGROUND_HEADER`).
+    if (request.passive) {
+      const parked = parkedSignIns.get(bootstrap.basePath)
+
+      if (parked) {
+        throw parked
+      }
+
+      headers.set(BACKGROUND_HEADER, '1')
+    }
+
+    const { response, text } = await browserFetch(bootstrap, {
+      body,
+      headers,
+      method: request.method,
+      path: request.path,
+      profile: request.profile,
+      signal: options?.signal,
+      timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS
     })
 
-    form.append('file', blob, request.upload.filename || 'file')
-    body = form
-  } else if (request.body !== undefined) {
-    headers.set('Content-Type', 'application/json')
-    body = JSON.stringify(request.body)
-  }
+    if (!response.ok) {
+      if (response.status === 409 && response.headers.get(RELAY_REFUSAL_HEADER) === 'transfer_target_changed') {
+        throw new TransferTargetChanged()
+      }
+      const refusal = cloudSignInRefusal(response, text, !request.passive)
 
-  // A background read (no user asked for it): the serving gateway's relay does not wake a sleeping
-  // Hermes Cloud machine for it (`webapp_relay_proxy.BACKGROUND_HEADER`).
-  if (request.passive) {
-    const parked = parkedSignIns.get(bootstrap.basePath)
+      if (refusal) {
+        parkedSignIns.set(bootstrap.basePath, refusal)
 
-    if (parked) {
-      throw parked
+        throw refusal
+      }
+
+      throw new BrowserApiError(response.status, text, response.statusText)
     }
 
-    headers.set(BACKGROUND_HEADER, '1')
-  }
+    parkedSignIns.delete(bootstrap.basePath)
 
-  const { response, text } = await browserFetch(bootstrap, {
-    body,
-    headers,
-    method: request.method,
-    path: request.path,
-    profile: request.profile,
-    signal: options?.signal,
-    timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  })
+    return text
+  })()
 
-  if (!response.ok) {
-    if (response.status === 409 && response.headers.get(RELAY_REFUSAL_HEADER) === 'transfer_target_changed') {
-      throw new TransferTargetChanged()
-    }
-    const refusal = cloudSignInRefusal(response, text, !request.passive)
-
-    if (refusal) {
-      parkedSignIns.set(bootstrap.basePath, refusal)
-
-      throw refusal
+  try {
+    if (!cacheKey) {
+      return decodeBrowserJson<T>(await read, request.path)
     }
 
-    throw new BrowserApiError(response.status, text, response.statusText)
+    readsInFlight.set(cacheKey, read)
+
+    const text = await read
+
+    if (generation === readCacheGeneration) {
+      readCache.set(cacheKey, { at: Date.now(), text })
+    }
+
+    return decodeBrowserJson<T>(text, request.path)
+  } finally {
+    if (cacheKey && readsInFlight.get(cacheKey) === read) {
+      readsInFlight.delete(cacheKey)
+    }
+
+    if (isWrite) {
+      invalidateBrowserReadCache(request.path)
+    }
   }
-
-  parkedSignIns.delete(bootstrap.basePath)
-
-  if (!text) {
-    return null as T
-  }
-
-  if (/^\s*<(?:!doctype|html)/i.test(text)) {
-    throw new Error(`Hermes API returned HTML for ${request.path}`)
-  }
-
-  return JSON.parse(text) as T
 }
 
 export interface FileEndpointQuery {

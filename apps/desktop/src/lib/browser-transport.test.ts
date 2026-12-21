@@ -14,6 +14,7 @@ import {
   BrowserNetworkError,
   BrowserReauthRequiredError,
   BrowserTimeoutError,
+  clearBrowserReadCache,
   GATEWAY_TICKET_MINT_TIMEOUT_MS
 } from './browser-transport'
 
@@ -51,6 +52,7 @@ function hangingFetch() {
 
 afterEach(() => {
   vi.useRealTimers()
+  clearBrowserReadCache()
   const win = mutableWindow()
   delete win.__HERMES_AUTH_REQUIRED__
   delete win.__HERMES_BASE_PATH__
@@ -265,5 +267,70 @@ describe('browserFetchBlob shared sign-in policy', () => {
     } finally {
       window.removeEventListener('hermes:browser-reauth-required', reauthListener)
     }
+  })
+})
+
+describe('boot read coalescing (ODL-991)', () => {
+  const openBootstrap: BrowserBootstrap = {
+    authRequired: false,
+    basePath: '',
+    privateSession: true,
+    token: 'loopback-token'
+  }
+
+  const okFetch = () => {
+    const fetchMock = vi.fn(async () => new Response('{"ok":true}', { status: 200 }))
+
+    vi.stubGlobal('fetch', fetchMock)
+
+    return fetchMock
+  }
+
+  it('shares one GET across an identical burst and expires after the short window', async () => {
+    vi.useFakeTimers()
+    const fetchMock = okFetch()
+
+    await Promise.all([
+      browserApi(openBootstrap, { path: '/api/config' }),
+      browserApi(openBootstrap, { path: '/api/config' }),
+      browserApi(openBootstrap, { path: '/api/health' })
+    ])
+
+    // The two config readers share one request; health is its own key.
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    await browserApi(openBootstrap, { path: '/api/config' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(3_001)
+    await browserApi(openBootstrap, { path: '/api/config' })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not merge different profiles or non-boot endpoints', async () => {
+    const fetchMock = okFetch()
+
+    await browserApi(openBootstrap, { path: '/api/config', profile: 'default' })
+    await browserApi(openBootstrap, { path: '/api/config', profile: 'work' })
+    await browserApi(openBootstrap, { path: '/api/profiles/sessions' })
+    await browserApi(openBootstrap, { path: '/api/profiles/sessions' })
+
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('a config write invalidates config reads while an unrelated boot POST does not', async () => {
+    const fetchMock = okFetch()
+
+    await browserApi(openBootstrap, { path: '/api/config' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await browserApi(openBootstrap, { method: 'POST', path: '/api/webapp/socket-ticket?socket=gateway' })
+    await browserApi(openBootstrap, { path: '/api/config' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+
+    await browserApi(openBootstrap, { body: { display: {} }, method: 'PUT', path: '/api/config' })
+    await browserApi(openBootstrap, { path: '/api/config' })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
   })
 })

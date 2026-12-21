@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HermesConfigRecord } from '@/hermes'
 
 import { TRANSLATIONS } from './catalog'
-import { type I18nConfigClient, I18nProvider, useI18n, useI18nConfigStatus } from './context'
+import { type I18nConfigClient, getConfigDisplayLanguage, I18nProvider, useI18n, useI18nConfigStatus } from './context'
 import { registerAppLocale } from './registry'
 import { $requestedLocale } from './runtime'
 import type { Locale } from './types'
@@ -43,6 +43,15 @@ describe('I18nProvider', () => {
 
     expect(screen.getByTestId('locale').textContent).toBe('en')
     expect(screen.getByTestId('label').textContent).toBe('Language')
+  })
+
+  it('tells an untouched merged default from a saved display.language (ODL-991)', () => {
+    expect(getConfigDisplayLanguage({ display: { language: 'en' }, saved_display_language: null })).toBeNull()
+    expect(getConfigDisplayLanguage({ display: { language: 'en' }, saved_display_language: 'zh-Hans' })).toBe(
+      'zh-Hans'
+    )
+    // Older backends omit the raw field; keep reading display.language.
+    expect(getConfigDisplayLanguage({ display: { language: 'fr' } })).toBe('fr')
   })
 
   it('normalizes an initial locale alias and switches translations', async () => {

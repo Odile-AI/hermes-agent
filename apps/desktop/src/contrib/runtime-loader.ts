@@ -573,14 +573,14 @@ export async function loadRuntimePlugin(
 //  - each plugin.js is fs-watched (the preview watcher IPC, debounced in
 //    main): saving the file hot-reloads the plugin in place;
 //  - each root is fs-watched too (watchDirectory IPC), so new folders load +
-//    removed ones unload on the change tick; older Electron shells without
-//    watchDirectory fall back to the slow visible-tab poll.
+//    removed ones unload on the change tick; older Electron shells and the
+//    Webapp (no watchDirectory) fall back to a 30 s visible-tab poll.
 // Panes land via placement adoption and STAY where the user drags them —
 // the tree treats not-yet-loaded pane ids as hidden, so boot and reload are
 // collapse -> appear, never a placeholder flash.
 // ---------------------------------------------------------------------------
 
-const DISK_POLL_MS = 5_000
+const DISK_POLL_MS = 30_000
 
 interface DiskRoot {
   dir: string
@@ -709,6 +709,11 @@ interface DiskPlugin {
   sourceWatchId?: null | string
   /** The `sourceFile` that watch is on: adopting another linked checkout moves `sourceFile`. */
   sourceWatchFile?: string
+  /** `mtimeMs:size` of the entry file when the readDir supplied it (Webapp
+   *  server only): a change reloads on the 30 s poll without re-reading an
+   *  unchanged plugin.js. Null when the host gives no metadata (Electron keeps
+   *  its fs-watch hot reload). */
+  signature?: null | string
   watchId: null | string
 }
 
@@ -824,11 +829,22 @@ async function loadDiskPlugin(entry: DiskPlugin): Promise<boolean> {
   }
 }
 
+interface ResolvedDiskEntry {
+  file: string
+  signature: null | string
+}
+
+function entrySignature(entry: { mtimeMs?: number; size?: number }): null | string {
+  return typeof entry.mtimeMs === 'number' && typeof entry.size === 'number'
+    ? `${entry.mtimeMs}:${entry.size}`
+    : null
+}
+
 async function resolveDiskPluginEntry(
   desktop: Window['hermesDesktop'],
   folderPath: string,
   segments: readonly string[]
-): Promise<string | null> {
+): Promise<null | ResolvedDiskEntry> {
   let currentDir = folderPath
 
   for (let index = 0; index < segments.length; index += 1) {
@@ -842,7 +858,7 @@ async function resolveDiskPluginEntry(
     const last = index === segments.length - 1
 
     if (last) {
-      return entry.isDirectory ? null : entry.path
+      return entry.isDirectory ? null : { file: entry.path, signature: entrySignature(entry) }
     }
 
     if (!entry.isDirectory) {
@@ -985,17 +1001,19 @@ async function scanOnce(desktop: NonNullable<Window['hermesDesktop']>, reloadKno
       const folders = entries.filter(e => e.isDirectory).sort((a, b) => a.name.localeCompare(b.name))
 
       for (const dir of folders) {
-        let file: string | null
+        let resolved: null | ResolvedDiskEntry
 
         try {
-          file = await resolveDiskPluginEntry(desktop, dir.path, root.entrySegments)
+          resolved = await resolveDiskPluginEntry(desktop, dir.path, root.entrySegments)
         } catch {
           continue // Folder changed during the metadata walk; the next tick reconciles.
         }
 
-        if (!file) {
+        if (!resolved) {
           continue // Ordinary agent package with no Desktop half — not an error.
         }
+
+        const { file, signature } = resolved
 
         seen.add(file)
 
@@ -1007,11 +1025,24 @@ async function scanOnce(desktop: NonNullable<Window['hermesDesktop']>, reloadKno
             // copy an older build left, a Force reinstall that makes it a package's half or a standalone
             // plugin): re-read it, or the card keeps offering Install until restart.
             Object.assign(known, await readFolderIdentity(desktop, dir.path))
+            known.signature = signature
 
             if (await loadDiskPlugin(known)) {
               await watchDiskPluginFile(desktop, known)
               await watchDiskPluginSource(desktop, known)
             }
+          } else if (known.signature && signature && known.signature !== signature) {
+            // Edited plugin.js on a host with file metadata and no fs-watch
+            // (the Webapp): the 30 s fallback poll sees the changed signature
+            // and hot-reloads in place; an unchanged file costs no read.
+            known.signature = signature
+
+            if (await loadDiskPlugin(known)) {
+              await watchDiskPluginFile(desktop, known)
+              await watchDiskPluginSource(desktop, known)
+            }
+          } else if (known.signature === null) {
+            known.signature = signature
           }
 
           continue
@@ -1021,6 +1052,7 @@ async function scanOnce(desktop: NonNullable<Window['hermesDesktop']>, reloadKno
           file,
           id: null,
           origin: dir.name,
+          signature,
           ...(await readFolderIdentity(desktop, dir.path)),
           sourceWatchId: null,
           watchId: null

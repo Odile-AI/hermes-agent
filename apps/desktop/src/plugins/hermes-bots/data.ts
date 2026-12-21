@@ -1123,7 +1123,10 @@ async function reconcileBotMeta(rows: RosterRow[], fetchedAt: number, checkOwner
 }
 
 /** The live roster query for one connection: the Bots pane's `useRoster` and the headless
- *  publisher (`roster-publisher.ts`) observe the same cache entry with the same polling. */
+ *  publisher (`roster-publisher.ts`) observe the same cache entry. Event-driven:
+ *  mount, gateway open, window focus, connection change and the bot actions' own
+ *  invalidation keep it fresh — no background timer (ODL-991: a 5 s poll was four
+ *  HTTP reads per tick on an idle workspace). */
 export function rosterQueryOptions(activeConnectionId: null | string | undefined) {
   return {
     queryKey: [...ROSTER_KEY, activeConnectionId],
@@ -1142,7 +1145,7 @@ export function rosterQueryOptions(activeConnectionId: null | string | undefined
         },
         signal
       ),
-    refetchInterval: 5000,
+    refetchInterval: false as const,
     staleTime: 5000,
     retry: ROSTER_QUERY_RETRY,
     retryDelay: (attempt: number) => Math.min(15000, 1000 * 2 ** attempt)

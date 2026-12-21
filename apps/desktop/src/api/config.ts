@@ -196,17 +196,36 @@ export function getConfigIssues(profile?: ProfileScope): Promise<{ issues: Confi
   })
 }
 
+const CONFIG_META_FIELDS = ['saved_display_language'] as const
+
+/** Config metadata the server stamps on GET is never written back to config.yaml. */
+function configForSave(config: HermesConfigRecord): HermesConfigRecord {
+  if (!CONFIG_META_FIELDS.some(field => field in config)) {
+    return config
+  }
+
+  const copy: HermesConfigRecord = { ...config }
+
+  for (const field of CONFIG_META_FIELDS) {
+    delete copy[field]
+  }
+
+  return copy
+}
+
 export function saveHermesConfig(
   config: HermesConfigRecord,
   profile?: ProfileScope,
   { preserveLanguage = false, unset = [] }: { preserveLanguage?: boolean; unset?: readonly string[][] } = {}
 ): Promise<{ ok: boolean }> {
+  const body = configForSave(config)
+
   return window.hermesDesktop.api<{ ok: boolean }>({
     ...resolveConfigWriteScope(config, profile),
     path: preserveLanguage ? '/api/config?preserve_language=true' : '/api/config',
     method: 'PUT',
     // `unset` names keys to remove: the backend deep-merges `config`, which never drops one.
-    body: unset.length > 0 ? { config, unset } : { config }
+    body: unset.length > 0 ? { config: body, unset } : { config: body }
   })
 }
 
@@ -218,7 +237,7 @@ export function saveHermesConfigRecord(config: HermesConfigRecord, profile?: Pro
     ...resolveConfigWriteScope(config, profile),
     path: '/api/config',
     method: 'PUT',
-    body: { config }
+    body: { config: configForSave(config) }
   })
 }
 

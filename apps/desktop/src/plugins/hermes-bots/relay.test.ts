@@ -1470,6 +1470,44 @@ describe('the drain loop does not let one delivery hold every other gateway’s 
       window.history.replaceState(null, '', '/#/')
     }
   })
+
+  it('stops polling profile routes on a single-connection shell until the registry changes (ODL-991)', async () => {
+    const listeners: Array<(payload?: unknown) => void> = []
+    const win = window as unknown as { hermesDesktop?: unknown }
+    win.hermesDesktop = {
+      connections: {
+        onChanged: (callback: (payload?: unknown) => void) => {
+          listeners.push(callback)
+
+          return () => undefined
+        }
+      }
+    }
+    hostMock.profileRoutes = vi.fn(async () => [route('local', { mode: 'local', primary: true })])
+
+    try {
+      const { startBotRelay, stopBotRelay } = await loadRelay()
+      startBotRelay()
+      await vi.advanceTimersByTimeAsync(0)
+
+      const initial = (hostMock.profileRoutes as ReturnType<typeof vi.fn>).mock.calls.length
+      expect(initial).toBeGreaterThan(0)
+
+      await vi.advanceTimersByTimeAsync(RELAY_DRAIN_INTERVAL_MS * 3)
+
+      expect((hostMock.profileRoutes as ReturnType<typeof vi.fn>).mock.calls.length).toBe(initial)
+
+      // A registry change wakes the next relay tick.
+      listeners.forEach(listener => listener({ connectionId: 'local', reason: 'saved' }))
+      await vi.advanceTimersByTimeAsync(RELAY_DRAIN_INTERVAL_MS)
+
+      expect((hostMock.profileRoutes as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(initial)
+
+      stopBotRelay()
+    } finally {
+      delete win.hermesDesktop
+    }
+  })
 })
 
 describe('a reply that settles after admission reaches the sender on its own (#147756)', () => {

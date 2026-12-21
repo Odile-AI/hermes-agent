@@ -2066,6 +2066,9 @@ export interface HermesReadDirEntry {
   name: string
   path: string
   isDirectory: boolean
+  /** File metadata the Webapp server adds; absent on native Electron readDir. */
+  mtimeMs?: number
+  size?: number
 }
 
 export interface HermesReadDirResult {
