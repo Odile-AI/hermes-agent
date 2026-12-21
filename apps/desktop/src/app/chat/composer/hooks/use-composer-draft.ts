@@ -61,10 +61,8 @@ import {
 } from '../focus'
 import { type InlineRefInput, insertInlineRefsIntoEditor } from '../inline-refs'
 import {
-  caretOffsetInEditor,
   composerPlainText,
   normalizeComposerEditorDom,
-  placeCaretAtOffset,
   placeCaretEnd,
   REF_RE,
   renderComposerContents
@@ -236,26 +234,29 @@ export function useComposerDraft({
         // across the text-node replacement, but only for an unchanged draft:
         // programmatic inserts/restores keep their existing "caret to end"
         // semantics.
-        const caretOffset =
+        const keepFocusedText =
           preserveFocusedCaret &&
           visibleRef.current &&
           document.activeElement === editor &&
           !isElementInHiddenPane(editor) &&
           composerPlainText(editor) === next
-            ? caretOffsetInEditor(editor)
-            : null
 
-        renderComposerContents(editor, next, { trailingCommitted: true })
+        // When the editor already shows this exact draft and keeps focus,
+        // repainting it and re-placing the caret only invalidates the whole
+        // transcript's layout for a selection.addRange() (measured 214 ms at
+        // 4x CPU on a session switch). The DOM and the caret are already
+        // right, so leave both alone.
+        if (!keepFocusedText) {
+          renderComposerContents(editor, next, { trailingCommitted: true })
 
-        if (caretOffset !== null) {
-          placeCaretAtOffset(editor, Math.min(caretOffset, composerPlainText(editor).length))
-        } else if (visibleRef.current && getActiveComposer('caret') === target && !isElementInHiddenPane(editor)) {
-          // Selection is document-global: a keep-alive composer in a hidden tab
-          // may repaint when its background session updates, but moving its caret
-          // here steals the selection from the visible composer without changing
-          // document.activeElement. The foreground then still looks focused while
-          // printable keydowns produce no input.
-          placeCaretEnd(editor)
+          if (visibleRef.current && getActiveComposer('caret') === target && !isElementInHiddenPane(editor)) {
+            // Selection is document-global: a keep-alive composer in a hidden tab
+            // may repaint when its background session updates, but moving its caret
+            // here steals the selection from the visible composer without changing
+            // document.activeElement. The foreground then still looks focused while
+            // printable keydowns produce no input.
+            placeCaretEnd(editor)
+          }
         }
       }
 

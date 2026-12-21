@@ -187,6 +187,17 @@ export function usePortalComposerGrown(
     }
 
     const measureSingleRow = (text: string, fromResize: boolean) => {
+      // An empty editor needs no geometry: the growth state is already the
+      // collapsed one. Skipping the reads matters after a send clears the
+      // composer — the first clientWidth/scrollHeight/getComputedStyle call
+      // otherwise forces a synchronous layout of the whole transcript inside
+      // the submit task (measured 109 ms at 4x CPU).
+      if (!text.trim()) {
+        applyGrown(false)
+
+        return
+      }
+
       // Single-row mode: coalesce duplicate MutationObserver + input callbacks for the same edit.
       const currentClientWidth = editor.clientWidth
       const currentScrollHeight = editor.scrollHeight

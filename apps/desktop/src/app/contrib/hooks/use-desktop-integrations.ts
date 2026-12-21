@@ -74,7 +74,8 @@ interface DesktopIntegrationsParams {
   resumeExhaustedSessionId: null | string
   routedSessionId: null | string
   runtimeIdByStoredSessionId: { readonly current: Map<string, string> }
-  sessions: readonly RememberedSession[]
+  /** Explicit session list for tests/embedders; production reads `$sessions` via a narrow selector. */
+  sessions?: readonly RememberedSession[]
 }
 
 /**

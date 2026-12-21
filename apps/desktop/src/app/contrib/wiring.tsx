@@ -65,7 +65,6 @@ import {
   $resumeFailedSessionId,
   $selectedStoredSessionId,
   $sessionResumeRequest,
-  $sessions,
   forgetSessionOwnerHintsForSession,
   ownerLookupSessionRows,
   requestSessionResume,
@@ -485,7 +484,10 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   const sessionResumeRequest = useStore($sessionResumeRequest)
   const selectedStoredSessionId = useStore($selectedStoredSessionId)
   const messagingSessions = useStore($messagingSessions)
-  const sessions = useStore($sessions)
+  // PERF: no whole-list $sessions subscription here — a post-turn row delta
+  // re-rendered every overlay/titlebar/keybind child of ContribWiring. Readers
+  // call $sessions.get() inside their handlers/effects (useRememberedNavigation
+  // subscribes to its own narrow signature).
   const activeConnectionId = useStore($activeConnectionId)
   const activeGatewayProfile = useStore($activeGatewayProfile)
   const profileScope = useStore($profileScope)
@@ -1057,8 +1059,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
     resumeLastSession,
     resumeExhaustedSessionId,
     routedSessionId,
-    runtimeIdByStoredSessionId: runtimeIdByStoredSessionIdRef,
-    sessions
+    runtimeIdByStoredSessionId: runtimeIdByStoredSessionIdRef
   })
 
   // Pin/unpin the selected session (statusbar keybind + chat header) — pinned

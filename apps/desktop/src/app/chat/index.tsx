@@ -557,8 +557,19 @@ const ChatViewContent = memo(function ChatViewContent({
   // derivations.
   const messagesEmpty = useStore(view.$messagesEmpty)
   const lastVisibleIsUser = useStore(view.$lastVisibleIsUser)
-  const sessions = useStore($sessions)
   const resumeExhaustedSessionId = useStore($resumeExhaustedSessionId)
+
+  // A tile IS its session — no route involved, never "mismatched".
+  const routedSessionId = isPrimary ? routeSessionId(location.pathname) : selectedSessionId
+  const isRoutedSessionView = Boolean(routedSessionId)
+
+  // PERF: no whole-list $sessions subscription in ChatView — a post-turn row
+  // delta re-rendered the entire chat shell (header, composer, thread wrapper).
+  // Each value below is read through a scalar selector instead, so a row update
+  // only re-renders when it actually changes one of these three answers.
+  const effectiveSelectedSessionId = isPrimary
+    ? primaryRouteSelectedSessionId(location.pathname, selectedSessionId)
+    : selectedSessionId
 
   // Durable composer/queue scope (lineage root) so auto-compression tip rotation
   // does not wipe an in-progress draft or orphan /queue entries. For the
@@ -566,17 +577,13 @@ const ChatViewContent = memo(function ChatViewContent({
   // latter can be momentarily null/stale mid-switch, which used to leak into
   // the composer's scope key (#59305). A tile has no route, so it always uses
   // its own selection directly.
-  const queueSessionKey = useMemo(() => {
-    const effectiveSelectedSessionId = isPrimary
-      ? primaryRouteSelectedSessionId(location.pathname, selectedSessionId)
-      : selectedSessionId
-
-    return resolveComposerSessionKey(effectiveSelectedSessionId, sessions)
-  }, [isPrimary, location.pathname, selectedSessionId, sessions])
+  const queueSessionKey = useStoreSelector($sessions, (sessions: ReturnType<typeof $sessions.get>) =>
+    resolveComposerSessionKey(effectiveSelectedSessionId, sessions)
+  )
 
   // When the tip row arrives after compression, migrate any tip-keyed stash onto
   // the durable lineage key before the composer remounts onto that key.
-  useComposerScopeMigration(selectedSessionId, queueSessionKey, sessions)
+  useComposerScopeMigration(selectedSessionId, queueSessionKey)
 
   // Transcript-side stops (the streaming message's hover Stop, the runtime's
   // cancel) are explicit halts, same as the composer's Stop button: park any
@@ -589,22 +596,20 @@ const ChatViewContent = memo(function ChatViewContent({
     return onCancel()
   }, [activeSessionId, onCancel, queueSessionKey])
 
-  // A tile IS its session — no route involved, never "mismatched".
-  const routedSessionId = isPrimary ? routeSessionId(location.pathname) : selectedSessionId
-  const isRoutedSessionView = Boolean(routedSessionId)
-
   // The URL points at a session the store hasn't loaded yet (sidebar / cmd-K /
   // direct nav). Derived in render so the swap reads instantly: the same frame
   // the id changes we drop the old transcript and show the loader, instead of
   // waiting for the resume effect (which paints a frame later) to clear them.
-  const routeSessionMismatch = isPrimary
-    ? isRouteSessionMismatch(routedSessionId, selectedSessionId, sessions, {
-        activeRuntimeId: activeSessionId,
-        contextSwitching: Boolean(gatewaySwapTarget),
-        messagesEmpty,
-        transcriptStoredSessionId
-      })
-    : false
+  const routeSessionMismatch = useStoreSelector($sessions, (sessions: ReturnType<typeof $sessions.get>) =>
+    isPrimary
+      ? isRouteSessionMismatch(routedSessionId, selectedSessionId, sessions, {
+          activeRuntimeId: activeSessionId,
+          contextSwitching: Boolean(gatewaySwapTarget),
+          messagesEmpty,
+          transcriptStoredSessionId
+        })
+      : false
+  )
 
   // The compact new-session pop-out skips the wordmark/tagline intro — it's a
   // scratch window, not the full-height empty state. The Appearance toggle
@@ -639,9 +644,11 @@ const ChatViewContent = memo(function ChatViewContent({
   // session can't blank the current one.
   const resumeExhausted = isPrimary && isRoutedSessionView && resumeExhaustedSessionId === routedSessionId
 
-  const routedHasHistory = Boolean(
-    routedSessionId &&
-    sessions.some(session => sessionMatchesStoredId(session, routedSessionId) && sessionShouldHaveTranscript(session))
+  const routedHasHistory = useStoreSelector($sessions, (sessions: ReturnType<typeof $sessions.get>) =>
+    Boolean(
+      routedSessionId &&
+      sessions.some(session => sessionMatchesStoredId(session, routedSessionId) && sessionShouldHaveTranscript(session))
+    )
   )
 
   const loadingSession = routedSessionIsLoading({

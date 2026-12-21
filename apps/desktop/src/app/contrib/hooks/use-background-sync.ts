@@ -15,11 +15,13 @@ import { preserveLocalPendingTurnMessages } from '@/app/session/hooks/use-sessio
 import { getLatestSessionMessages, type ProfileScope } from '@/hermes'
 import {
   type ChatMessage,
+  chatMessageText,
   preserveLocalAssistantErrors,
   preserveLocalSystemNotices,
   sealOpenToolParts,
   toChatMessages
 } from '@/lib/chat-messages'
+import { storedRowId } from '@/lib/chat-messages/stored-ids'
 import { createClientSessionState } from '@/lib/chat-runtime'
 import { sessionListFingerprint, sessionMessagesSignature } from '@/lib/session-signatures'
 import { latestSessionTodos, latestSessionTodoSnapshot } from '@/lib/todos'
@@ -79,6 +81,7 @@ import {
   todosForHydration
 } from '@/store/todos'
 import { createTranscriptTailRefresh } from '@/store/transcript-tail'
+import type { SessionMessage } from '@/types/hermes'
 
 import type { ClientSessionState } from '../../types'
 import type { GatewayRequester } from '../types'
@@ -518,7 +521,7 @@ export async function reconcileTileTranscripts({
               // are re-grafted last: the stored page cannot carry them.
               messages: preserveLocalSystemNotices(
                 preserveLocalAssistantErrors(
-                  preserveLocalPendingTurnMessages(graftedMessages, state.messages),
+                  preserveLocalPendingTurnMessages(graftedMessages, state.messages, { keepLiveRendererIds: true }),
                   state.messages
                 ),
                 state.messages
@@ -617,7 +620,7 @@ export async function hydrateStoredSessionTranscript({
             // trailing client-local system notices (#126422).
             messages: preserveLocalSystemNotices(
               preserveLocalAssistantErrors(
-                preserveLocalPendingTurnMessages(graftedMessages, state.messages),
+                preserveLocalPendingTurnMessages(graftedMessages, state.messages, { keepLiveRendererIds: true }),
                 state.messages
               ),
               state.messages
@@ -657,6 +660,62 @@ export async function hydrateStoredSessionTranscript({
       tailRefresh.cancel()
     }
   }
+}
+
+
+/**
+ * Whether the stored page a background transcript refresh just read is already
+ * represented by the locally settled transcript: the newest durable assistant
+ * row has the same physical row id, a complete receipt, and identical text.
+ *
+ * The post-turn refresh normally republishes the whole transcript through
+ * toChatMessages + updateSessionState, re-rendering every mounted message even
+ * when the streamed reply is already byte-identical to the stored row (559 ms at
+ * 4x CPU at settle). When the page adds nothing, the refresh records the
+ * signature and returns; a transformed, compacted, interrupted or partially
+ * streamed turn fails this check and reconciles as before.
+ */
+export function storedPageAlreadyLocal(
+  latestMessages: readonly SessionMessage[],
+  localMessages: readonly ChatMessage[] | undefined
+): boolean {
+  if (!latestMessages.length || !localMessages?.length) {
+    return false
+  }
+
+  let storedLast: SessionMessage | undefined
+
+  for (let index = latestMessages.length - 1; index >= 0; index -= 1) {
+    if (latestMessages[index].role === 'assistant') {
+      storedLast = latestMessages[index]
+      break
+    }
+  }
+
+  if (!storedLast || typeof storedLast.content !== 'string') {
+    return false
+  }
+
+  const rowId = storedRowId(storedLast)
+
+  if (rowId === undefined) {
+    return false
+  }
+
+  let localLast: ChatMessage | undefined
+
+  for (let index = localMessages.length - 1; index >= 0; index -= 1) {
+    if (localMessages[index].role === 'assistant') {
+      localLast = localMessages[index]
+      break
+    }
+  }
+
+  if (!localLast || localLast.rowId !== rowId || localLast.pending === true || localLast.durableComplete !== true) {
+    return false
+  }
+
+  return chatMessageText(localLast).trim() === storedLast.content.trim()
 }
 
 /** Reconcile one persisted transcript snapshot into the currently viewed session. */
@@ -776,6 +835,16 @@ export async function reconcileActiveTranscript({
       return
     }
 
+    if (storedPageAlreadyLocal(latest.messages, current?.messages)) {
+      // The locally settled reply is already the stored row (same physical id
+      // and text): skip toChatMessages + updateSessionState so the settle does
+      // not re-render the whole transcript for a no-op page.
+      signatureRef.current.set(signatureKey, signature)
+      tailRefresh.seedIfMissing()
+
+      return
+    }
+
     const messages = await extendRefreshPageToOverlap(
       toChatMessages(latest.messages),
       current?.messages ?? [],
@@ -802,7 +871,7 @@ export async function reconcileActiveTranscript({
           // (fallback switch, #126422) are re-grafted last.
           messages: preserveLocalSystemNotices(
             preserveLocalAssistantErrors(
-              preserveLocalPendingTurnMessages(graftedMessages, state.messages),
+              preserveLocalPendingTurnMessages(graftedMessages, state.messages, { keepLiveRendererIds: true }),
               state.messages
             ),
             state.messages

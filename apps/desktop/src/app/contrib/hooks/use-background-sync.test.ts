@@ -44,6 +44,7 @@ import {
   rehydrateLiveSessionStatuses,
   resetTypingActivityTracking,
   resolveActiveTranscriptSession,
+  storedPageAlreadyLocal,
   TRANSCRIPT_RETURN_REFRESH_MIN_GAP_MS,
   useBackgroundSync
 } from './use-background-sync'
@@ -944,6 +945,56 @@ describe('active transcript refresh', () => {
 
     await waitFor(() => expect(refreshProjectTree).toHaveBeenCalled())
     expect(refreshProjects).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('storedPageAlreadyLocal', () => {
+  const localAssistant = (overrides: Partial<ChatMessage> = {}): ChatMessage =>
+    ({
+      durableComplete: true,
+      id: 'assistant-stream-1',
+      parts: [{ text: 'answer', type: 'text' }],
+      pending: false,
+      role: 'assistant',
+      rowId: 12,
+      ...overrides
+    }) as ChatMessage
+
+  const storedRow = (content = 'answer', id: number | undefined = 12) => ({
+    content,
+    id,
+    role: 'assistant',
+    timestamp: 2
+  })
+
+  it('matches the settled local reply to the same physical stored row', () => {
+    expect(storedPageAlreadyLocal([storedRow()] as never, [localAssistant()])).toBe(true)
+  })
+
+  it('refuses a page whose text, row id, or completion receipt differs', () => {
+    expect(storedPageAlreadyLocal([storedRow('other answer')] as never, [localAssistant()])).toBe(false)
+    expect(storedPageAlreadyLocal([storedRow('answer', 13)] as never, [localAssistant()])).toBe(false)
+    expect(storedPageAlreadyLocal([storedRow()] as never, [localAssistant({ durableComplete: false })])).toBe(false)
+    expect(storedPageAlreadyLocal([storedRow()] as never, [localAssistant({ rowId: undefined })])).toBe(false)
+  })
+
+  it('lets reconcileActiveTranscript record the signature without republishing an identical page', async () => {
+    const fixture = makeRefresh()
+    fixture.state.messages = [localAssistant()]
+    publishSessionState(ACTIVE_RUNTIME_ID, fixture.state)
+    vi.mocked(getLatestSessionMessages).mockResolvedValue({
+      messages: [
+        { content: 'question', id: 11, role: 'user', timestamp: 1 },
+        { content: 'answer', id: 12, role: 'assistant', timestamp: 2 }
+      ],
+      session_id: ACTIVE_STORED_ID
+    } as never)
+
+    await fixture.refresh()
+
+    expect(fixture.updateSessionState).not.toHaveBeenCalled()
+    expect(fixture.state.messages.map(message => message.id)).toEqual(['assistant-stream-1'])
   })
 })
 

@@ -659,6 +659,29 @@ describe('reconcileResumeMessages', () => {
 })
 
 describe('preserveLocalPendingTurnMessages', () => {
+
+  it('keeps the live renderer ids on the stored twins of the same durable rows when a background refresh opts in', () => {
+    const previous = [
+      msg('user-7f3a', 'user', 'question', { rowId: 11 }),
+      msg('assistant-stream-900-1', 'assistant', 'streamed answer', { rowId: 12, pending: false, durableComplete: true })
+    ]
+    const next = [
+      msg('history-synthetic-user-row-11', 'user', 'question', { rowId: 11 }),
+      msg('history-synthetic-assistant-row-12', 'assistant', 'streamed answer', { rowId: 12 })
+    ]
+
+    expect(
+      preserveLocalPendingTurnMessages(next, previous, { keepLiveRendererIds: true }).map(message => message.id)
+    ).toEqual(['user-7f3a', 'assistant-stream-900-1'])
+    // Without the option the stored ids stay authoritative.
+    expect(preserveLocalPendingTurnMessages(next, previous)).toBe(next)
+
+    // A different durable row (compaction re-insert) is never renamed.
+    const reinserted = [msg('history-synthetic-assistant-row-13', 'assistant', 'streamed answer', { rowId: 13 })]
+    expect(
+      preserveLocalPendingTurnMessages(reinserted, previous, { keepLiveRendererIds: true }).map(message => message.id)
+    ).toEqual(['history-synthetic-assistant-row-13'])
+  })
   it('does not re-append a durably completed reply that compaction re-inserted under a new row id', () => {
     const previous = [
       msg('u1', 'user', 'q1', { rowId: 11340 }),

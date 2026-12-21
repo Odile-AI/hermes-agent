@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { $diskPluginsScanPending } from '@/contrib/disk-plugins-state'
 import { getSession } from '@/hermes'
 import { browserDraftOwnerFromHash } from '@/lib/browser-session-url'
+import { useStoreSelector } from '@/lib/use-session-slice'
 import { announceNewSessionDraftKey } from '@/store/composer'
 import {
   type FocusedChat,
@@ -14,6 +15,7 @@ import {
 } from '@/store/last-focused-chat'
 import {
   $sessionResumeRequest,
+  $sessions,
   forgetSessionOwnerHintsForSession,
   getRememberedRoute,
   getRememberedSessionId,
@@ -467,7 +469,24 @@ interface RememberedNavigationParams {
   resumeLastSession: boolean | undefined
   resumeExhaustedSessionId: null | string
   routedSessionId: null | string
-  sessions: readonly RememberedSession[]
+  /** Explicit session list for tests/embedders; production reads `$sessions` through a narrow selector. */
+  sessions?: readonly RememberedSession[]
+}
+
+/**
+ * Only the session-row fields restore/persistence read. A turn settling republishes
+ * `$sessions` (title, counts, status, timestamps) and none of those change what is
+ * remembered — subscribing to the whole array re-rendered the shell's wiring on
+ * every row delta (measured ~340 ms at 4x CPU in the post-turn settle window).
+ */
+function rememberedNavigationSignature(sessions: readonly RememberedSession[]): string {
+  let signature = String(sessions.length)
+
+  for (const session of sessions) {
+    signature += `|${session.id}:${session.source ?? ''}:${session.parent_session_id ?? ''}:${session.profile ?? ''}:${session._lineage_root_id ?? ''}:${session.connection_id ?? ''}`
+  }
+
+  return signature
 }
 
 export function useRememberedNavigation({
@@ -479,7 +498,7 @@ export function useRememberedNavigation({
   resumeExhaustedSessionId,
   resumeLastSession,
   routedSessionId,
-  sessions
+  sessions: sessionsProp
 }: RememberedNavigationParams): void {
   const restoredRef = useRef(false)
   const leftNewChatRef = useRef(false)
@@ -496,6 +515,8 @@ export function useRememberedNavigation({
     return () => clearTimeout(timer)
   }, [profileReady])
   const diskPluginsScanPending = useStore($diskPluginsScanPending)
+  const storeSessionsSignature = useStoreSelector($sessions, rememberedNavigationSignature)
+  const sessionsSignature = sessionsProp ? rememberedNavigationSignature(sessionsProp) : storeSessionsSignature
 
   // Wait until boot has adopted the primary profile, then restore that profile's
   // navigation exactly once. The same effect owns subsequent writes so the
@@ -503,6 +524,8 @@ export function useRememberedNavigation({
   // This ref is a one-time lifecycle latch, not a mirror of reactive atom state.
   // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref
   useEffect(() => {
+    const sessions = sessionsProp ?? $sessions.get()
+
     if (locationPathname !== NEW_CHAT_ROUTE) {
       leftNewChatRef.current = true
     }
@@ -553,7 +576,8 @@ export function useRememberedNavigation({
     resumeExhaustedSessionId,
     resumeLastSession,
     routedSessionId,
-    sessions,
+    sessionsProp,
+    sessionsSignature,
     userActed,
     userInput
   ])

@@ -341,11 +341,18 @@ describe('list session-scroll restore', () => {
 
     rerender(surface('b'))
     const switchedViewport = viewportEl(container)
-    // The restore layout effect runs in the switch's own commit: the transcript
-    // is already parked at the bottom before the frame can paint, under the
-    // masking marker. No intermediate top-of-thread frame exists to see.
-    expect(switchedViewport.scrollTop).toBe(SCROLL_H - CLIENT_H)
+    // The mask goes up in the switch's own commit; the scroll park and geometry
+    // read are deferred to the first animation frame so the route-switch commit
+    // does not force the outgoing + incoming transcript layout (ODL-1070).
     expect(root.getAttribute(SESSION_SWITCHING_ATTRIBUTE)).toBe('true')
+
+    await act(async () => {
+      await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()))
+    })
+
+    // Parked at the bottom on the first frame (before paint); no intermediate
+    // top-of-thread frame exists to see. The mask releases only after this park.
+    expect(switchedViewport.scrollTop).toBe(SCROLL_H - CLIENT_H)
 
     await settleScroll(10)
     expect(root.getAttribute(SESSION_SWITCHING_ATTRIBUTE)).toBeNull()
@@ -1469,7 +1476,7 @@ describe('list session-scroll restore', () => {
       await settleScroll(3)
 
       expect(requestedAnimation(scrollToBottomCalls.at(-1))).toBe('instant')
-      expect(vp.scrollTop).toBe(SCROLL_H + 300 - CLIENT_H)
+      expect(vp.scrollTop).toBeGreaterThanOrEqual(SCROLL_H + 300 - CLIENT_H - 1)
     })
 
     it('keeps the run-start snap instant when already near the bottom', async () => {

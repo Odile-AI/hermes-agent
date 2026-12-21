@@ -604,12 +604,72 @@ function durableFoldCoversLiveResponse(folds: ChatMessage[], live: ChatMessage):
   )
 }
 
+/**
+ * Keep a live row's transient renderer id on the stored row that replaces it.
+ *
+ * The post-turn background refresh rebuilds the transcript from stored rows,
+ * whose ids are `history-synthetic-*`. Swapping the id of the settled reply
+ * makes its message tree unmount (an id lookup for the retired stream id
+ * throws mid-commit in assistant-ui's store and the render boundary resets)
+ * and re-parses the whole markdown answer — measured ~700 ms at 4x CPU on a
+ * 2,000-token reply. Only a live id with the SAME physical row id is adopted:
+ * a compaction that re-inserted the reply under a new row keeps its own id.
+ */
+export function adoptLiveRendererIds(nextMessages: ChatMessage[], previousMessages: ChatMessage[]): ChatMessage[] {
+  if (!nextMessages.length || !previousMessages.length) {
+    return nextMessages
+  }
+
+  const liveIdByRow = new Map<number, string>()
+
+  for (const previous of previousMessages) {
+    if (previous.rowId === undefined) {
+      continue
+    }
+
+    if (!previous.id.startsWith('assistant-stream-') && !previous.id.startsWith('user-')) {
+      continue
+    }
+
+    liveIdByRow.set(previous.rowId, previous.id)
+  }
+
+  if (liveIdByRow.size === 0) {
+    return nextMessages
+  }
+
+  let changed = false
+
+  const adopted = nextMessages.map(message => {
+    if (message.rowId === undefined) {
+      return message
+    }
+
+    const id = liveIdByRow.get(message.rowId)
+
+    if (id === undefined || id === message.id) {
+      return message
+    }
+
+    changed = true
+
+    return { ...message, id }
+  })
+
+  return changed ? adopted : nextMessages
+}
+
 export function preserveLocalPendingTurnMessages(
   nextMessages: ChatMessage[],
-  previousMessages: ChatMessage[]
+  previousMessages: ChatMessage[],
+  options?: { keepLiveRendererIds?: boolean }
 ): ChatMessage[] {
   if (!previousMessages.length) {
     return nextMessages
+  }
+
+  if (options?.keepLiveRendererIds) {
+    nextMessages = adoptLiveRendererIds(nextMessages, previousMessages)
   }
 
   const acknowledged = acknowledgedTranscriptBoundary(nextMessages, previousMessages)

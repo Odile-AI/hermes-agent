@@ -183,18 +183,32 @@ export const Thread = memo(function Thread({
   // re-renders for unrelated reasons never re-render the composer.
   const editContext = useMemo(() => ({ cwd, gateway, sessionId }), [cwd, gateway, sessionId])
 
-  const hasBranchInNewChat = Boolean(onBranchInNewChat)
-  const hasCancel = Boolean(onCancel)
-  const hasDismissError = Boolean(onDismissError)
-  const hasRestoreToMessage = Boolean(onRestoreToMessage)
-  const hasRetryFailedTurn = Boolean(onRetryFailedTurn)
+  // Definedness of the callbacks (hasCancel flips when a turn settles, the
+  // others on failures) gates UI, but it must not gate the component TYPE:
+  // any of these in the memo deps remounted every visible message when the
+  // turn settled (measured ~700 ms at 4x CPU). Read them through a ref
+  // assigned during render instead — the same pattern as callbacksRef.
+  const flagsRef = useRef({
+    hasBranchInNewChat: Boolean(onBranchInNewChat),
+    hasCancel: Boolean(onCancel),
+    hasDismissError: Boolean(onDismissError),
+    hasRestoreToMessage: Boolean(onRestoreToMessage),
+    hasRetryFailedTurn: Boolean(onRetryFailedTurn)
+  })
+  flagsRef.current = {
+    hasBranchInNewChat: Boolean(onBranchInNewChat),
+    hasCancel: Boolean(onCancel),
+    hasDismissError: Boolean(onDismissError),
+    hasRestoreToMessage: Boolean(onRestoreToMessage),
+    hasRetryFailedTurn: Boolean(onRetryFailedTurn)
+  }
 
   const messageComponents = useMemo(
     () => ({
       AssistantMessage: () => (
         <AssistantMessage
           onBranchInNewChat={
-            hasBranchInNewChat
+            flagsRef.current.hasBranchInNewChat
               ? messageId => {
                   const { historyPage, onBranchInNewChat: branch } = callbacksRef.current
 
@@ -206,13 +220,17 @@ export const Thread = memo(function Thread({
                 }
               : undefined
           }
-          onDismissError={hasDismissError ? messageId => callbacksRef.current.onDismissError?.(messageId) : undefined}
+          onDismissError={
+            flagsRef.current.hasDismissError ? messageId => callbacksRef.current.onDismissError?.(messageId) : undefined
+          }
         />
       ),
       SystemMessage: () => (
         <SystemMessage
           onRetryFailedTurn={
-            hasRetryFailedTurn ? parentId => callbacksRef.current.onRetryFailedTurn?.(parentId) : undefined
+            flagsRef.current.hasRetryFailedTurn
+              ? parentId => callbacksRef.current.onRetryFailedTurn?.(parentId)
+              : undefined
           }
         />
       ),
@@ -223,12 +241,12 @@ export const Thread = memo(function Thread({
       },
       UserMessage: () => (
         <UserMessage
-          onCancel={hasCancel ? () => callbacksRef.current.onCancel?.() : undefined}
-          onRequestRestoreConfirm={hasRestoreToMessage ? requestRestoreConfirm : undefined}
+          onCancel={flagsRef.current.hasCancel ? () => callbacksRef.current.onCancel?.() : undefined}
+          onRequestRestoreConfirm={flagsRef.current.hasRestoreToMessage ? requestRestoreConfirm : undefined}
         />
       )
     }),
-    [hasBranchInNewChat, hasCancel, hasDismissError, hasRestoreToMessage, hasRetryFailedTurn, requestRestoreConfirm]
+    [requestRestoreConfirm]
   )
 
   // Core's splash belongs to a fresh draft; a session that exists but has

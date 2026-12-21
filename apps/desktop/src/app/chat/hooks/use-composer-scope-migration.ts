@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
 
+import { useStoreSelector } from '@/lib/use-session-slice'
 import { migrateSessionDraft } from '@/store/composer'
 import { migrateQueuedPrompts } from '@/store/composer-queue'
-import { shouldMigrateComposerScope } from '@/store/session'
-import type { SessionInfo } from '@/types/hermes'
+import { $sessions, shouldMigrateComposerScope } from '@/store/session'
 
 /**
  * Move a draft and its queued prompts onto the durable lineage key when
@@ -16,15 +16,21 @@ import type { SessionInfo } from '@/types/hermes'
  */
 export function useComposerScopeMigration(
   selectedSessionId: null | string,
-  queueSessionKey: null | string,
-  sessions: readonly SessionInfo[]
+  queueSessionKey: null | string
 ): void {
+  // PERF: select the boolean instead of subscribing to the whole session list —
+  // a post-turn row delta re-rendered the chat shell for a migration test that
+  // almost never changes.
+  const shouldMigrate = useStoreSelector($sessions, sessions =>
+    shouldMigrateComposerScope(selectedSessionId, queueSessionKey, sessions)
+  )
+
   useEffect(() => {
-    if (!shouldMigrateComposerScope(selectedSessionId, queueSessionKey, sessions)) {
+    if (!shouldMigrate) {
       return
     }
 
     migrateSessionDraft(selectedSessionId, queueSessionKey)
     migrateQueuedPrompts(selectedSessionId, queueSessionKey)
-  }, [queueSessionKey, selectedSessionId, sessions])
+  }, [queueSessionKey, selectedSessionId, shouldMigrate])
 }

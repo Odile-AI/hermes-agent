@@ -154,10 +154,16 @@ export function useStickyPromptClip({ contentRef, edgeRef, scrollRef, paneVisibl
     }
 
     if (active && viewport && content) {
+      const created = controller.current === null
       controller.current ??= observeStickyPromptClip(viewport, content, edgeRef?.current ?? null)
-      // Reconcile before paint without tearing down surviving clips when a
-      // stream appends a message or the history window changes its rows.
-      controller.current.reconcile()
+      // Reconcile membership before paint without tearing down surviving clips
+      // when a stream appends a message or the history window changes its rows.
+      // The first mount measures synchronously so the first paint is clipped;
+      // after that, geometry is measured from the rAF this schedules (and from
+      // the Intersection/Resize observers), never synchronously in the commit:
+      // reading every group's rect after a settle/switch commit forced a
+      // layout of the entire transcript (measured 165 ms at 4x CPU).
+      controller.current.reconcile(created)
     }
   }, [contentRef, edgeRef, scrollRef, active, rows])
 
@@ -258,9 +264,8 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
     { root: viewport }
   )
 
-  const reconcile = () => {
+  const reconcile = (measureNow = false) => {
     const groups = new Set(content.querySelectorAll<HTMLElement>(GROUP))
-    const viewportRect = viewport.getBoundingClientRect()
 
     for (const group of observed) {
       if (!groups.has(group)) {
@@ -276,9 +281,22 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
         intersections.observe(group)
         observed.add(group)
       }
+    }
 
-      // A row commit can rehome a turn before IO delivers. Measure only outer
-      // boxes here; never force layout inside content-visibility's skipped rows.
+    if (!measureNow) {
+      // No geometry read here: the first IntersectionObserver delivery
+      // populates `visible` and schedules the measure below, and `schedule`
+      // coalesces this commit's request with any pending frame.
+      schedule()
+
+      return
+    }
+
+    // First mount only: seed `visible` from the outer boxes so the very first
+    // paint is already clipped (the IO delivery lands a frame later).
+    const viewportRect = viewport.getBoundingClientRect()
+
+    for (const group of groups) {
       const rect = group.getBoundingClientRect()
 
       if (rect.bottom > viewportRect.top && rect.top < viewportRect.bottom) {

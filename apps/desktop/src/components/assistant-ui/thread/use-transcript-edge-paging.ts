@@ -306,10 +306,12 @@ export function useTranscriptEdgePaging({
       return
     }
 
-    // Do not read scrollTop in this effect. The transcript commit is still
-    // dirty, and that read was a full layout (about a second across a switch
-    // pass). The next frame, or the first scroll, records the baseline after
-    // that layout has already happened.
+    // Do not read scrollTop in this effect or in the next animation frame:
+    // the transcript commit is still dirty until paint, and the rAF read that
+    // used to seed this baseline forced a full layout of the just-committed
+    // transcript inside a long task (measured 428 ms at 4x CPU on a 2,000-token
+    // stream). The first real scroll event seeds the baseline; wheel/touch
+    // paging does not depend on it, and the first scroll still checks the edge.
     let previousScrollTop = 0
     let seeded = false
 
@@ -317,12 +319,6 @@ export function useTranscriptEdgePaging({
       previousScrollTop = top
       seeded = true
     }
-
-    const seedFrame = window.requestAnimationFrame(() => {
-      if (!seeded) {
-        seedFrom(el.scrollTop)
-      }
-    })
 
     const tryShowEarlier = (wheelDeltaY?: number) => {
       if (el.hasAttribute('data-timeline-jumping')) {
@@ -450,7 +446,6 @@ export function useTranscriptEdgePaging({
     el.addEventListener('touchmove', onTouchMove, { passive: true })
 
     return () => {
-      window.cancelAnimationFrame(seedFrame)
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('wheel', onWheel)
       el.removeEventListener('touchstart', onTouchStart)

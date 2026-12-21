@@ -6,6 +6,7 @@ import type { CSSProperties, ReactElement, PointerEvent as ReactPointerEvent } f
 
 import { SessionDraftTitle } from '@/app/chat/session-draft-title'
 import { SessionStatusDot } from '@/app/chat/session-status-dot'
+import { sessionColorFor } from '@/store/session-color'
 import { PALETTE_AREA, type PaletteContribution, paletteToggle } from '@/app/command-palette/contrib'
 import { closeFilesPane } from '@/app/contrib/close-files-pane'
 import { bindChatToolPanels, bindChatToolRouteCollapse } from '@/app/redesign/chat-tool-panel'
@@ -576,6 +577,13 @@ watchDeadSessionPrune()
 // fresh draft) — a stack of main + tiles is then just a row of session names.
 // register() replaces same-id in place; the render fn is the shared constant
 // above, so the pane content never remounts.
+// PERF: $sessions fires on every post-turn row delta (counts, timestamps, title).
+// Re-registering the same pane for an unchanged registration re-rendered the
+// workspace shell each time (measured in the settle window at 4x CPU), so skip
+// when every field the registration actually paints is unchanged. The status
+// dot is its own store subscriber, so `busy`/`needs-input` still flip it live.
+let lastWorkspaceTitleSignature: string | null = null
+
 const syncWorkspaceTitle = () => {
   const selected = $selectedStoredSessionId.get()
   // Every loaded slice, not just recents: a telegram/discord/cron conversation
@@ -587,6 +595,33 @@ const syncWorkspaceTitle = () => {
   // A canonical bot chat's face lives in its tab, so only that main tab gets a
   // lead; every other Portal main tab keeps today's icon-less width.
   const botChatTab = Boolean(selected && isCanonicalBotChatSession(selected))
+  const portalShell = $portalShell.get()
+  const workspaceIsPage = $workspaceIsPage.get()
+  const headerContent =
+    workspaceIsPage && registry.getArea(WORKSPACE_PAGE_HEADER_AREA).length
+      ? () => <Slot area={WORKSPACE_PAGE_HEADER_AREA} />
+      : undefined
+  const title = workspaceOwnerTitle(
+    stored ? storedSessionTitle(stored) : NEW_SESSION_TITLE,
+    selected ? $botChatScopes.get()[selected] : undefined
+  )
+  const signature = JSON.stringify([
+    selected,
+    title,
+    botChatTab,
+    portalShell,
+    workspaceIsPage,
+    Boolean(headerContent),
+    stored?.id ?? null,
+    stored ? sessionColorFor(stored) : null,
+    stored ? undefined : (selected ? $botChatScopes.get()[selected]?.workspaceTabTitle ?? NEW_SESSION_TITLE : null)
+  ])
+
+  if (signature === lastWorkspaceTitleSignature) {
+    return
+  }
+
+  lastWorkspaceTitleSignature = signature
 
   registry.register({
     id: 'workspace',
@@ -595,15 +630,12 @@ const syncWorkspaceTitle = () => {
     // that. Keeping it here would re-register the pane on every keystroke.
     // A bot chat reads as its BOT: every canonical Bot Chat is stored under
     // the same name, which told two open bots apart by nothing (#99152).
-    title: workspaceOwnerTitle(
-      stored ? storedSessionTitle(stored) : NEW_SESSION_TITLE,
-      selected ? $botChatScopes.get()[selected] : undefined
-    ),
+    title,
     data: {
       // Per Figma 00 · Global: Portal chat tabs carry no leading icon/dot; classic keeps the status dot.
       // A bot-mode agent chat's tab is the one exception: its face replaces
       // the floating identity pill so Advanced mode names the agent once.
-      tabLead: $portalShell.get()
+      tabLead: portalShell
         ? botChatTab && selected
           ? () => (
               <BotChatTabLead
@@ -620,14 +652,11 @@ const syncWorkspaceTitle = () => {
       // A draft's name lives in its composer, not in any session row, so the
       tabTitle: stored ? undefined : () => <SessionDraftTitle scope={selected} />,
       // Pages aren't tab-able: the main zone's bar stands down while one shows.
-      headerVeto: $workspaceIsPage.get(),
+      headerVeto: workspaceIsPage,
       // Page-owned controls take the vetoed tab row. Deliberately NOT the
       // `titleBar.center` slot: that one stays mounted in the titlebar on every
       // route so plugin components (and their effects) survive navigation.
-      headerContent:
-        $workspaceIsPage.get() && registry.getArea(WORKSPACE_PAGE_HEADER_AREA).length
-          ? () => <Slot area={WORKSPACE_PAGE_HEADER_AREA} />
-          : undefined,
+      headerContent,
       placement: 'main',
       minWidth: '22vw',
       tabDrag: workspaceTabDrag,

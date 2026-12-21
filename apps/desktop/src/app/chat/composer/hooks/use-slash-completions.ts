@@ -11,6 +11,7 @@ import {
   desktopSlashDescription,
   type DesktopThemeCommandOption,
   filterDesktopCommandsCatalog,
+  rememberDesktopCommandsCatalog,
   filterDesktopSubcommandCompletions,
   isDesktopSlashExtensionCommand,
   isDesktopSlashSuggestionWithOptions,
@@ -111,7 +112,10 @@ export function useSlashCompletions(options: {
       requestCompletion<CommandsCatalogLike>(gateway, owner, 'commands.catalog', sessionParams)
     )
       .then(catalog => {
-        filterDesktopCommandsCatalog(catalog, sessionId)
+        // Cache the raw catalog for argument_mode/client lookups only;
+        // filtering is for the popover and costs ~8 ms real / 33 ms at 4x CPU
+        // after every session switch (warm-up discarded the filtered result).
+        rememberDesktopCommandsCatalog(catalog, sessionId)
       })
       .catch(() => {
         // Next keystroke retries; don't block the composer on a warm-up miss.
