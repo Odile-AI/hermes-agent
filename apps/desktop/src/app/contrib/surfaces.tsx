@@ -18,6 +18,7 @@ import { $gateway } from '@/store/gateway'
 import { $chatOnboardingSolo } from '@/store/onboarding-intro'
 import { $activeGatewayProfile } from '@/store/profile'
 import { $freshDraftReady, $gatewayState } from '@/store/session'
+import { lazyComponent } from '@/lib/lazy-view'
 import { $focusedSessionIsTile } from '@/store/session-focus'
 import { $setupGuideOnboarding } from '@/store/shell-policy'
 import { usePortalShell } from '@/store/shell-variant'
@@ -36,7 +37,6 @@ import {
   MessagingView
 } from '../page-views'
 import { PortalStatusBarItems, PortalSystemStatus } from '../redesign/portal-status-bar'
-import { TerminalPaneChrome } from '../right-sidebar/terminal/chrome'
 import {
   CAPABILITIES_ROUTE,
   CONNECTIONS_ROUTE,
@@ -139,6 +139,9 @@ export const SidebarSurface = memo(function SidebarSurface({
 
   return <Sidebar currentView={covered ? shownView : currentView} {...latestActions} />
 })
+
+// ODL-988: terminal chrome loads when the terminal pane opens.
+const TerminalPaneChrome = lazyComponent(async () => (await import('../right-sidebar/terminal/chrome')).TerminalPaneChrome)
 
 export const TerminalSurface = memo(function TerminalSurface() {
   return (

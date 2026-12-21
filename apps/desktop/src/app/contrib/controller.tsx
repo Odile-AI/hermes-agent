@@ -10,7 +10,6 @@ import { PALETTE_AREA, type PaletteContribution, paletteToggle } from '@/app/com
 import { closeFilesPane } from '@/app/contrib/close-files-pane'
 import { bindChatToolPanels, bindChatToolRouteCollapse } from '@/app/redesign/chat-tool-panel'
 import { developerToolSizing, installDeveloperToolPanelWidth } from '@/app/redesign/developer-tool-panel'
-import { OverviewPane } from '@/app/redesign/overview-pane'
 import { usePortalZoneHeader } from '@/app/redesign/portal-conversation-header'
 import { type StatusbarItem } from '@/app/shell/statusbar-controls'
 import { InlinePreviewDirective } from '@/components/assistant-ui/inline-preview-directive'
@@ -46,8 +45,8 @@ import { Codicon } from '@/components/ui/codicon'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { discoverBundledPlugins } from '@/contrib/plugins'
 import { Slot } from '@/contrib/react/slot'
+import { lazyComponent } from '@/lib/lazy-view'
 import { registry } from '@/contrib/registry'
-import { discoverRuntimePlugins } from '@/contrib/runtime-loader'
 import { LocalizedTabTitle, translateNow } from '@/i18n'
 import { NEW_SESSION_TITLE, sessionTitle as storedSessionTitle } from '@/lib/chat-runtime'
 import {
@@ -255,6 +254,8 @@ registry.registerMany([
 // tool panel has one shared width (redesign/developer-tool-panel.ts), classic sizes each pane on its
 // own. A shell flip re-registers them in place; the render functions are shared constants, so the
 // panes keep their mounted bodies.
+// ODL-988: the overview pane's chunk loads when the pane opens.
+const OverviewPane = lazyComponent(async () => (await import('@/app/redesign/overview-pane')).OverviewPane)
 const renderOverviewPane = () => idle(<OverviewPane />)
 const renderTerminalPane = () => <WiredPane part="terminal" />
 const renderFilesPane = () => idle(<FilesPane />)
@@ -386,7 +387,7 @@ registry.registerMany([
       id: 'plugins.reload',
       label: 'Reload desktop plugins',
       keywords: ['plugins', 'reload', 'refresh', 'desktop'],
-      run: () => void discoverRuntimePlugins()
+      run: () => void import('@/contrib/runtime-loader').then(m => m.discoverRuntimePlugins())
     } satisfies PaletteContribution
   },
   // The core `::preview{file="…"}` transcript directive — the model (or a
@@ -499,8 +500,30 @@ bindBotsPaneToShell()
 
 // Bundled plugins load AFTER core, so a same-id contribution from a plugin
 // deliberately overrides the core default (last writer wins). Third-party
-// runtime plugins will flow through the same discovery seam.
-discoverBundledPlugins()
+// runtime plugins will flow through the same discovery seam. ODL-988: their
+// code is split out of the first-route bundle and discovered once the first
+// paint is done (or on the first user gesture, whichever comes first) so the
+// boot evaluates chat and its composer only.
+let bundledPluginsStarted = false
+const startBundledPlugins = () => {
+  if (bundledPluginsStarted) {
+    return
+  }
+
+  bundledPluginsStarted = true
+  void discoverBundledPlugins()
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', startBundledPlugins, { once: true, passive: true })
+  window.addEventListener('keydown', startBundledPlugins, { once: true })
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(startBundledPlugins, { timeout: 2500 })
+  } else {
+    window.setTimeout(startBundledPlugins, 1200)
+  }
+} else {
+  startBundledPlugins()
+}
 
 // Plugin panes join the tree by their `placement` hint the moment they
 // register — incl. runtime plugins arriving seconds after boot. The FIRST

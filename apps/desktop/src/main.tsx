@@ -32,8 +32,6 @@ import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router'
 
 import App from './app'
-import { scheduleTerminalWorkspacePreload } from './app/right-sidebar/terminal/persistent'
-import { startTerminalFontPrewarm } from './app/right-sidebar/terminal/terminal-font'
 import { installTitlebarBandProperty } from './app/shell/use-touch-titlebar'
 import { RootErrorBoundary } from './components/error-boundary'
 import { HapticsProvider } from './components/haptics-provider'
@@ -132,8 +130,6 @@ if (winParam === 'overlay') {
   // main window's visibility state to :root so decorative infinite
   // animations stop producing frames when nobody can see them.
   installRendererAnimationPauseState()
-  startTerminalFontPrewarm()
-  scheduleTerminalWorkspacePreload()
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

@@ -1,7 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 
-import { $diskPluginsScanPending } from '@/contrib/runtime-loader'
+import { $diskPluginsScanPending } from '@/contrib/disk-plugins-state'
 import { getSession } from '@/hermes'
 import { browserDraftOwnerFromHash } from '@/lib/browser-session-url'
 import { announceNewSessionDraftKey } from '@/store/composer'

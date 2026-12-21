@@ -1,4 +1,4 @@
-import { type ComponentType, lazy } from 'react'
+import { type ComponentType, Component, createElement, lazy, Suspense } from 'react'
 
 export interface LazyView<P extends object> {
   (props: P): React.JSX.Element
@@ -45,4 +45,20 @@ export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>
   }
 
   return Object.assign(LazyViewComponent, { preload })
+}
+
+/**
+ * A lazily loaded component that carries its own Suspense boundary (fallback
+ * `null` by default), for surfaces a plugin or the transcript may mount inside
+ * a plain subtree with no Suspense above them. The chunk still loads on first
+ * render, not at module evaluation.
+ */
+export function lazyComponent<P extends object>(load: () => Promise<ComponentType<P>>): LazyView<P> {
+  const Lazy = lazyView(load)
+
+  function LazyBoundaryComponent(props: P) {
+    return createElement(Suspense, { fallback: null }, createElement(Lazy as unknown as ComponentType<Record<string, unknown>>, props as Record<string, unknown>))
+  }
+
+  return Object.assign(LazyBoundaryComponent, { preload: Lazy.preload }) as LazyView<P>
 }

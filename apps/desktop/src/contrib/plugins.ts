@@ -16,9 +16,12 @@
 import { trackGatewayEventDisposers } from './events'
 import { createPluginContext, declaredCapabilities, type HermesPlugin } from './plugin'
 import { pluginActive, publishPlugin } from './plugins-store'
-import { watchRuntimePlugins } from './runtime-loader'
 
-const modules = import.meta.glob<{ default: HermesPlugin }>('../plugins/*/plugin.{js,ts,tsx}', { eager: true })
+// ODL-988: plugin modules are code-split and loaded after the first paint, so
+// the first route evaluates the chat shell and its composer only. Each plugin
+// still resolves `@hermes/plugin-sdk` at build time; the SDK's heavy surfaces
+// are lazy components (sdk/index.ts).
+const modules = import.meta.glob<{ default: HermesPlugin }>('../plugins/*/plugin.{js,ts,tsx}')
 
 // One-shot init guard. Contributions themselves register by id (re-registering
 // is idempotent), but the disk-door watcher setup below (watchRuntimePlugins)
@@ -26,14 +29,30 @@ const modules = import.meta.glob<{ default: HermesPlugin }>('../plugins/*/plugin
 // HMR.
 let loaded = false
 
-export function discoverBundledPlugins(): void {
+export async function discoverBundledPlugins(): Promise<void> {
   if (loaded) {
     return
   }
 
   loaded = true
 
-  for (const [path, mod] of Object.entries(modules)) {
+  const entries = await Promise.all(
+    Object.entries(modules).map(async ([path, load]) => {
+      try {
+        return [path, await load()] as const
+      } catch (error) {
+        console.error(`[plugins] ${path} failed to load`, error)
+        return null
+      }
+    })
+  )
+
+  for (const entry of entries) {
+    if (!entry) {
+      continue
+    }
+
+    const [path, mod] = entry
     const plugin = mod.default
 
     if (!plugin?.id || typeof plugin.register !== 'function') {
@@ -87,5 +106,8 @@ export function discoverBundledPlugins(): void {
 
   // The SELF-MAINTAINING disk door (fs-watched hot reloads, slow folder
   // reconciliation) — the runtime loader pipeline's real, shipping consumer.
+  // Loaded on demand so its SDK namespace (sdk/runtime -> sdk/index) is not on
+  // the first-route graph.
+  const { watchRuntimePlugins } = await import('./runtime-loader')
   watchRuntimePlugins()
 }

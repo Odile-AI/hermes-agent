@@ -64,8 +64,12 @@ import { $portalShell } from '@/store/shell-variant'
 import { canOpenBrowserWindow } from '@/store/windows'
 
 import { paneMirror } from './pane-mirror'
-import { PreviewTilePane } from './right-rail/preview'
 import { forgetPreviewConsole } from './right-rail/preview-console-store'
+
+import { lazyComponent } from '@/lib/lazy-view'
+
+// ODL-988: the preview pane's renderer loads when a preview tile opens.
+const PreviewTilePane = lazyComponent(async () => (await import('./right-rail/preview')).PreviewTilePane)
 
 /** The target behind a tile id, or null once its tab is gone. */
 function targetFor(tabId: string): PreviewTarget | null {

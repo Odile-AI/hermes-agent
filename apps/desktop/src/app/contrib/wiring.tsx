@@ -80,16 +80,20 @@ import { noteUserSessionOpen } from '@/store/session-open-intent'
 import { $sessionTiles, sessionOwnerOpenable } from '@/store/session-states'
 import { reportPendingUpdateRun } from '@/store/shared-metrics'
 import { usePortalShell } from '@/store/shell-variant'
+import { $commandPaletteOpen } from '@/store/command-palette'
+import { $petGenerateOpen } from '@/store/pet-generate'
+import { $pluginInstallRequest } from '@/store/plugin-install-request'
+import { $updateOverlayOpen } from '@/store/updates'
 import { $archivedSessions } from '@/store/sidebar-archive'
 import { isAuxiliaryWindow, isBrowserWindow, isHudWindow } from '@/store/windows'
 import { useSkinCommand } from '@/themes/use-skin-command'
+import { lazyComponent, lazyView } from '@/lib/lazy-view'
 import type { SessionInfo } from '@/types/hermes'
 
 import { closeWorkspaceTab } from '../chat/close-tab'
 import { requestComposerInsert } from '../chat/composer/focus'
 import { useComposerActions } from '../chat/hooks/use-composer-actions'
 import { openNewSessionTab as openNewSessionTabAction, openNewSessionTabFor } from '../chat/new-session-tab'
-import { CommandPalette } from '../command-palette'
 import { triggerAndRefreshCronJobs } from '../cron/cron-actions'
 import { useHeldPromptRun } from '../discovery/held-prompt-run'
 import { NewVersionNotice } from '../discovery/new-version-notice'
@@ -113,13 +117,11 @@ import {
   AgentsView,
   CommandCenterView,
   CronView,
-  preloadRailPagesInRedesign,
   ProfilesView,
   SettingsView,
   StarmapView,
   WebhooksView
 } from '../page-views'
-import { PetGenerateOverlay } from '../pet-generate/pet-generate-overlay'
 import { PortalFreeTierSignIn } from '../redesign/portal-free-tier-sign-in'
 import { PortalStatusBar } from '../redesign/portal-status-bar'
 import { FileActionDialogs } from '../right-sidebar/file-actions'
@@ -133,7 +135,6 @@ import {
   SETTINGS_ROUTE,
   syncWorkspaceRoute
 } from '../routes'
-import { SessionImportView } from '../session-import'
 import { SessionPickerOverlay } from '../session-picker-overlay'
 import { SessionSwitcher } from '../session-switcher'
 import { useBackgroundQueueDrain } from '../session/hooks/use-background-queue-drain'
@@ -155,7 +156,6 @@ import { useSessionStateCache } from '../session/hooks/use-session-state-cache'
 import { useTranscriptPeerSync } from '../session/hooks/use-transcript-peer-sync'
 import { startWorkspaceSession } from '../session/workspace-session-target'
 import { commandCenterRedirectTarget } from '../settings/command-center-redirect'
-import { PluginInstallModal } from '../settings/plugin-install-modal'
 import { useTitlebarClusterCounts } from '../shell/band-tools'
 import { useOverlayRouting } from '../shell/hooks/use-overlay-routing'
 import { useWindowControlsOverlayWidth } from '../shell/hooks/use-window-controls-overlay-width'
@@ -173,7 +173,6 @@ import { TitlebarControls, TitlebarSessionTab } from '../shell/titlebar-controls
 import { useTouchTitlebar } from '../shell/use-touch-titlebar'
 import { WindowControls } from '../shell/window-controls'
 import { StableNavigateContext, useStableNavigateSource } from '../stable-navigate'
-import { UpdatesOverlay } from '../updates-overlay'
 
 import { archiveSessionActions } from './archive-session-actions'
 import { ContribWiringContext } from './context'
@@ -240,6 +239,10 @@ function PortalStatusBarSource(props: {
   commandCenterOpen: boolean
 }) {
   const advanced = useStore($showsAdvancedChrome)
+  const commandPaletteOpen = useStore($commandPaletteOpen)
+  const petGenerateOpen = useStore($petGenerateOpen)
+  const pluginInstallRequest = useStore($pluginInstallRequest)
+  const updateOverlayOpen = useStore($updateOverlayOpen)
   const open = useStore($portalStatusBarOpen)
 
   return <PortalStatusBar>{advanced && open && <StatusbarSurface {...props} chatStatus />}</PortalStatusBar>
@@ -445,6 +448,19 @@ function openStoredSessionFromWiring(
   )
 }
 
+// ODL-988: closed overlays and the session-import route are code-split; their
+// chunks load when the surface opens, never on the first route. Each wrapper
+// mounts only while its own store says it is open.
+const CommandPalette = lazyComponent(async () => (await import('../command-palette')).CommandPalette)
+const PetGenerateOverlay = lazyComponent(
+  async () => (await import('../pet-generate/pet-generate-overlay')).PetGenerateOverlay
+)
+const PluginInstallModal = lazyComponent(
+  async () => (await import('../settings/plugin-install-modal')).PluginInstallModal
+)
+const SessionImportView = lazyView(async () => (await import('../session-import')).SessionImportView)
+const UpdatesOverlay = lazyComponent(async () => (await import('../updates-overlay')).UpdatesOverlay)
+
 export function ContribWiring({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const location = useLocation()
@@ -463,7 +479,6 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   const currentCwd = useStore($currentCwd)
   useRouteRequestNavigation(navigate)
   useRecoveryRequestToasts()
-  useEffect(() => preloadRailPagesInRedesign(), [])
 
   const freshDraftReady = useStore($freshDraftReady)
   const resumeFailedSessionId = useStore($resumeFailedSessionId)
@@ -1345,13 +1360,13 @@ export function ContribWiring({ children }: { children: ReactNode }) {
           ownerConnectionId={activeConnectionId || undefined}
           profile={activeGatewayProfile}
         />
-        <UpdatesOverlay />
+        {updateOverlayOpen && <UpdatesOverlay />}
         <GatewayConnectingOverlay />
         <StartupOverlay />
         <UpdateHoldOverlay />
-        <CommandPalette />
-        <PluginInstallModal />
-        <PetGenerateOverlay />
+        {commandPaletteOpen && <CommandPalette />}
+        {pluginInstallRequest && <PluginInstallModal />}
+        {petGenerateOpen && <PetGenerateOverlay />}
         <SessionSwitcher />
         <FileActionDialogs />
         <McpInstallDeepLinkDialog />

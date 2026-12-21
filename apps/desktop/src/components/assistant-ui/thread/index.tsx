@@ -4,22 +4,36 @@ import { useStore } from '@nanostores/react'
 import { createContext, memo, useCallback, useContext, useMemo, useRef, useState } from 'react'
 
 import { ChatEmptySlot } from '@/components/assistant-ui/chat-empty-slot'
-import { AssistantMessage } from '@/components/assistant-ui/thread/assistant-message'
 import { bindChatEmptyOwner } from '@/components/assistant-ui/thread/empty-host'
 import { ThreadMessageList } from '@/components/assistant-ui/thread/list'
 import { BackgroundResumeNotice, CenteredThreadSpinner } from '@/components/assistant-ui/thread/status'
-import { SystemMessage } from '@/components/assistant-ui/thread/system-message'
 import { ThreadTimeline } from '@/components/assistant-ui/thread/timeline'
 import { useTranscriptWindow } from '@/components/assistant-ui/thread/transcript-window'
 import { type RestoreMessageTarget } from '@/components/assistant-ui/thread/types'
 import { useDelayedLoading } from '@/components/assistant-ui/thread/use-delayed-loading'
-import { UserEditComposer } from '@/components/assistant-ui/thread/user-edit-composer'
-import { UserMessage } from '@/components/assistant-ui/thread/user-message'
 import { Intro, type IntroProps } from '@/components/chat/intro'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import type { HermesGateway } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { type ChatMessage, messageRowIds } from '@/lib/chat-messages'
+import { lazyComponent } from '@/lib/lazy-view'
+
+// ODL-988: the message renderers (Markdown, KaTeX, embeds, external links,
+// tool drawers) load with the first message, not with the empty chat route.
+// Each wrapper keeps its own Suspense boundary; the empty placeholder and the
+// composer never reference them.
+const AssistantMessage = lazyComponent(
+  async () => (await import('@/components/assistant-ui/thread/assistant-message')).AssistantMessage
+)
+const SystemMessage = lazyComponent(
+  async () => (await import('@/components/assistant-ui/thread/system-message')).SystemMessage
+)
+const UserEditComposer = lazyComponent(
+  async () => (await import('@/components/assistant-ui/thread/user-edit-composer')).UserEditComposer
+)
+const UserMessage = lazyComponent(
+  async () => (await import('@/components/assistant-ui/thread/user-message')).UserMessage
+)
 import { $webappSignedOut } from '@/store/boot'
 import { notifyError } from '@/store/notifications'
 

@@ -1,4 +1,4 @@
-import { Codicon, host } from '@hermes/plugin-sdk'
+import { Codicon } from '@/components/ui/codicon'
 import { useStore } from '@nanostores/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -16,6 +16,7 @@ import {
   useScreenPortalState
 } from '@/plugins/hermes-bots/screen-portal'
 import type { RosterRow } from '@/plugins/hermes-bots/types'
+import { host } from '@/sdk/host'
 import { notifyError } from '@/store/notifications'
 
 import { useBotModeLoaded } from '../simplified-bot-chat-row'

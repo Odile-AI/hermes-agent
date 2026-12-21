@@ -13,9 +13,9 @@ import { useQuery } from '@tanstack/react-query'
 import { atom } from 'nanostores'
 import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
 
+import { lazyComponent } from '@/lib/lazy-view'
+
 import { useChatItemsCopy } from '@/app/chat/items/chat-items-copy'
-import { RightSidebarPane } from '@/app/right-sidebar'
-import { ReviewPane } from '@/app/right-sidebar/review'
 import type { GroupSetter } from '@/app/shell/group-setter'
 import type { StatusbarItem } from '@/app/shell/statusbar-controls'
 import type { TitlebarTool } from '@/app/shell/titlebar-controls'
@@ -131,6 +131,11 @@ export function FilesPane() {
     </div>
   )
 }
+
+// ODL-988: the file browser and git review panes are closed by default; their
+// chunks load when the pane opens, not on the first route.
+const RightSidebarPane = lazyComponent(async () => (await import('@/app/right-sidebar')).RightSidebarPane)
+const ReviewPane = lazyComponent(async () => (await import('@/app/right-sidebar/review')).ReviewPane)
 
 // ---------------------------------------------------------------------------
 // Chat items — the focused chat's artifacts, files and links (redesign)

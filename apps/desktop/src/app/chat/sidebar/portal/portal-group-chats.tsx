@@ -1,4 +1,4 @@
-import { host, useValue } from '@hermes/plugin-sdk'
+import { useStore as useValue } from '@nanostores/react'
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -21,6 +21,7 @@ import {
 import { FadeScroll } from '@/components/ui/fade-scroll'
 import { RowButton } from '@/components/ui/row-button'
 import { Tip } from '@/components/ui/tooltip'
+import { host } from '@/sdk/host'
 import { useI18n } from '@/i18n'
 import { MessageSquarePlus, MoreHorizontal, Plus } from '@/lib/icons'
 import { botOnConnection } from '@/plugins/hermes-bots/canonical-group-capabilities'
