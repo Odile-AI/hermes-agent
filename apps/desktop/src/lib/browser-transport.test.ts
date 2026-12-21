@@ -319,6 +319,44 @@ describe('boot read coalescing (ODL-991)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4)
   })
 
+  it('an unrelated write during an in-flight boot read does not stop it being cached', async () => {
+    let release: (value: Response) => void = () => undefined
+    const pending = new Promise<Response>(resolve => {
+      release = resolve
+    })
+    let configCalls = 0
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      if (String(input).includes('/api/config')) {
+        configCalls += 1
+
+        return configCalls === 1 ? pending : Promise.resolve(new Response('{"ok":true}', { status: 200 }))
+      }
+
+      return Promise.resolve(new Response('{"ok":true}', { status: 200 }))
+    })
+
+    vi.stubGlobal('fetch', fetchMock)
+
+    // The boot has already cached the connections list this POST invalidates.
+    await browserApi(openBootstrap, { path: '/api/gateway-connections' })
+
+    const inFlight = browserApi(openBootstrap, { path: '/api/config' })
+
+    await new Promise(resolve => setTimeout(resolve, 10))
+
+    // A boot POST to another resource lands while the config read is in flight.
+    await browserApi(openBootstrap, { method: 'POST', path: '/api/gateway-connections/last-used' })
+
+    release(new Response('{"ok":true}', { status: 200 }))
+    await inFlight
+
+    const before = fetchMock.mock.calls.length
+
+    await browserApi(openBootstrap, { path: '/api/config' })
+
+    expect(fetchMock.mock.calls.length).toBe(before)
+  })
+
   it('a config write invalidates config reads while an unrelated boot POST does not', async () => {
     const fetchMock = okFetch()
 

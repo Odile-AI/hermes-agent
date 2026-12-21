@@ -545,13 +545,19 @@ const READ_COALESCE_PATHS = new Set([
 ])
 const readCache = new Map<string, { at: number; text: string }>()
 const readsInFlight = new Map<string, Promise<string>>()
-let readCacheGeneration = 0
+// Invalidation is per key: a write to one resource must not stop an in-flight
+// read of another from being cached (a boot POST to `last-used` bumped one
+// global generation and re-opened the whole config/health burst). A clear
+// moves `readClearSerial`; an invalidation counts the keys it dropped.
+let readClearSerial = 0
+const readKeySerial = new Map<string, number>()
 
 /** Drop every cached burst read (exported for tests). */
 export function clearBrowserReadCache(): void {
   readCache.clear()
   readsInFlight.clear()
-  readCacheGeneration += 1
+  readKeySerial.clear()
+  readClearSerial += 1
 }
 
 /** A write invalidates only the cached reads its resource can change, so a
@@ -573,25 +579,25 @@ function invalidateBrowserReadCache(writePath: string): void {
     return
   }
 
-  let changed = false
   const isAffected = (key: string) => affected.includes(key.split('\u0000')[0] ?? '')
+  const keys = new Set<string>()
 
-  for (const [key] of readCache) {
+  for (const key of readCache.keys()) {
     if (isAffected(key)) {
-      readCache.delete(key)
-      changed = true
+      keys.add(key)
     }
   }
 
-  for (const [key] of readsInFlight) {
+  for (const key of readsInFlight.keys()) {
     if (isAffected(key)) {
-      readsInFlight.delete(key)
-      changed = true
+      keys.add(key)
     }
   }
 
-  if (changed) {
-    readCacheGeneration += 1
+  for (const key of keys) {
+    readCache.delete(key)
+    readsInFlight.delete(key)
+    readKeySerial.set(key, (readKeySerial.get(key) ?? 0) + 1)
   }
 }
 
@@ -682,7 +688,8 @@ export async function browserApi<T>(
     }
   }
 
-  const generation = readCacheGeneration
+  const clearSerial = readClearSerial
+  const keySerial = cacheKey ? (readKeySerial.get(cacheKey) ?? 0) : 0
   const read = (async (): Promise<string> => {
     const headers = new Headers()
     let body: BodyInit | undefined
@@ -759,7 +766,11 @@ export async function browserApi<T>(
 
     const text = await read
 
-    if (generation === readCacheGeneration) {
+    if (
+      cacheKey &&
+      clearSerial === readClearSerial &&
+      (readKeySerial.get(cacheKey) ?? 0) === keySerial
+    ) {
       readCache.set(cacheKey, { at: Date.now(), text })
     }
 
