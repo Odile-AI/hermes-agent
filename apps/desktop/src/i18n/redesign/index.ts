@@ -12,33 +12,16 @@
 
 import { isRecord, mergeTranslations } from '@hermes/shared/i18n'
 
-import { isBundledLocale, TRANSLATIONS } from '../catalog'
+import { isBundledLocale, REDESIGN_OVERLAYS, TRANSLATIONS } from '../catalog'
 import type { BundledLocale, Locale, Translations } from '../types'
-
-import { arRedesign } from './ar'
-import { deRedesign } from './de'
-import { enRedesign } from './en'
-import { esRedesign } from './es'
-import { frRedesign } from './fr'
-import { jaRedesign } from './ja'
-import { ruRedesign } from './ru'
 import type { RedesignOverlay } from './types'
-import { zhRedesign } from './zh'
-import { zhHantRedesign } from './zh-hant'
 
 export type { RedesignOverlay } from './types'
 
-export const REDESIGN_OVERLAYS: Record<BundledLocale, RedesignOverlay> = {
-  en: enRedesign,
-  zh: zhRedesign,
-  'zh-hant': zhHantRedesign,
-  ja: jaRedesign,
-  ar: arRedesign,
-  ru: ruRedesign,
-  fr: frRedesign,
-  de: deRedesign,
-  es: esRedesign
-}
+/** The loaded overlays (English at boot; a locale's overlay arrives with its
+ *  catalog via `loadBundledLocale`). Re-exported for callers that already
+ *  imported it here. */
+export { REDESIGN_OVERLAYS } from '../catalog'
 
 /** The slice of `overlay` whose keys `base` still shows exactly as `english` does. */
 function untranslatedSlice(overlay: unknown, english: unknown, base: unknown): unknown {
@@ -65,6 +48,11 @@ function untranslatedSlice(overlay: unknown, english: unknown, base: unknown): u
 
 const resolved = new Map<Locale, Translations>()
 
+/** A newly loaded locale (its base catalog or overlay) invalidates the memo. */
+export function clearRedesignCatalogCache(): void {
+  resolved.clear()
+}
+
 /** `base` (the bundled catalog for `locale`, or English) in the redesign's wording. Memoized per
  *  locale: both inputs are compiled in. */
 export function redesignCatalog(locale: Locale, base: Translations): Translations {
@@ -74,7 +62,8 @@ export function redesignCatalog(locale: Locale, base: Translations): Translation
     return cached
   }
 
-  const english = locale === 'en' ? enRedesign : untranslatedSlice(enRedesign, TRANSLATIONS.en, base)
+  const englishOverlay = REDESIGN_OVERLAYS.en
+  const english = locale === 'en' ? englishOverlay : untranslatedSlice(englishOverlay, TRANSLATIONS.en, base)
   const own = locale !== 'en' && isBundledLocale(locale) ? REDESIGN_OVERLAYS[locale] : undefined
 
   const value = mergeTranslations<Translations>(

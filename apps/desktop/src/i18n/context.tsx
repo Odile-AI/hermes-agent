@@ -23,7 +23,7 @@ import {
   normalizeLocale,
   resolveInitialLocale
 } from './languages'
-import { $appLocaleVersion, normalizeLocaleId, resolveTranslations, shellWordingFor } from './registry'
+import { $appLocaleVersion, isAppLocaleLoaded, normalizeLocaleId, preloadAppLocale, resolveTranslations, shellWordingFor } from './registry'
 import { $requestedLocale, setRuntimeI18nLocale } from './runtime'
 import type { Locale, Translations } from './types'
 
@@ -170,6 +170,23 @@ export function I18nProvider({
     applyDocumentLocale(locale, isRtlLocale(locale))
   }, [locale, registryVersion])
 
+  // A non-English initial locale may not be in memory yet (the bundled
+  // catalogs are loaded on demand): fetch its chunk; the registry bump makes
+  // every translator re-resolve once it lands. English is already present.
+  useEffect(() => {
+    let cancelled = false
+
+    void preloadAppLocale(locale).catch(error => {
+      if (!cancelled) {
+        setSaveError(toError(error))
+      }
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [locale])
+
   // A saved `display.language` the app could not render at read time (`pl`
   // before its pack arrived) is parked in $requestedLocale; the moment a
   // registration makes it renderable, promote it — unless the user has since
@@ -233,7 +250,12 @@ export function I18nProvider({
 
           // A saved choice needs no machine probe and always takes precedence.
           if (isSupportedLocaleValue(saved)) {
-            setLocaleState(normalizeLocale(saved))
+            const next = normalizeLocale(saved)
+            await preloadAppLocale(next)
+
+            if (!cancelled && !userLocaleRef.current) {
+              setLocaleState(next)
+            }
 
             return
           }
@@ -242,9 +264,11 @@ export function I18nProvider({
           // until the user explicitly picks a language. The saved ask is checked
           // again after the probe: its pack may have arrived in the meantime.
           const machineProfile = await window.hermesDesktop?.getMachineProfile?.().catch(() => null)
+          const next = resolveInitialLocale(requestedRef.current, machineProfile?.locale)
+          await preloadAppLocale(next)
 
           if (!cancelled && !userLocaleRef.current) {
-            setLocaleState(resolveInitialLocale(requestedRef.current, machineProfile?.locale))
+            setLocaleState(next)
           }
         })
         .catch(error => {
@@ -288,17 +312,29 @@ export function I18nProvider({
 
       userLocaleRef.current = true
       setSaveError(null)
-      setLocaleState(next)
       requestedRef.current = next
       $requestedLocale.set(next)
-
-      if (!configClient) {
-        return
-      }
-
       setIsSavingLocale(true)
 
       try {
+        // Already-loaded locales switch synchronously (no flash, no await); a
+        // first switch fetches the selected locale's chunk before it becomes
+        // active so only that locale merges and every surface (including RTL)
+        // re-renders once it lands.
+        if (isAppLocaleLoaded(next)) {
+          setLocaleState(next)
+        } else {
+          await preloadAppLocale(next)
+
+          if (generation === scopeGenerationRef.current) {
+            setLocaleState(next)
+          }
+        }
+
+        if (!configClient) {
+          return
+        }
+
         const latestConfig = await configClient.getConfig()
         const result = await configClient.saveConfig(withConfigDisplayLanguage(latestConfig, next))
 

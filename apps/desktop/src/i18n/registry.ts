@@ -30,8 +30,8 @@ import { atom } from 'nanostores'
 
 import { portalPresentation } from '@/store/shell-presentation'
 
-import { isBundledLocale, TRANSLATIONS } from './catalog'
-import { redesignCatalog } from './redesign'
+import { isBundledLocale, loadBundledLocale, TRANSLATIONS } from './catalog'
+import { clearRedesignCatalogCache, redesignCatalog } from './redesign'
 import type { Locale, Translations } from './types'
 
 /** Who registered a language: the backend's pack layer, a plugin, or app code. */
@@ -76,6 +76,7 @@ export const $appLocaleVersion = atom(0)
 
 const bump = () => {
   resolved.clear()
+  clearRedesignCatalogCache()
   $appLocaleVersion.set($appLocaleVersion.get() + 1)
 }
 
@@ -85,7 +86,26 @@ export function normalizeLocaleId(id: string): string {
 }
 
 function baseCatalog(id: Locale): Translations {
-  return isBundledLocale(id) ? TRANSLATIONS[id] : TRANSLATIONS.en
+  return isBundledLocale(id) ? (TRANSLATIONS[id] ?? TRANSLATIONS.en) : TRANSLATIONS.en
+}
+
+/** Whether `locale` can render now: English, a registered-only language, or a
+ *  bundled locale whose chunk has already been loaded. */
+export function isAppLocaleLoaded(locale: Locale): boolean {
+  return !isBundledLocale(locale) || TRANSLATIONS[locale] !== undefined
+}
+
+/** Make `locale` renderable before it is switched to: fetch its bundled chunk
+ *  the first time it is needed, then bust the resolution cache so every
+ *  translator re-reads the newly merged catalog. English, registered-only
+ *  languages and an already loaded locale return immediately. */
+export async function preloadAppLocale(locale: Locale): Promise<void> {
+  if (!isBundledLocale(locale) || TRANSLATIONS[locale]) {
+    return
+  }
+
+  await loadBundledLocale(locale)
+  bump()
 }
 
 function toTree(translations: AppLocaleRegistration['translations'], base: Translations): Record<string, unknown> {

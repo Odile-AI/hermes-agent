@@ -2,6 +2,7 @@ import { setTimeout as nodeSetTimeout } from 'node:timers'
 
 import { afterAll, afterEach, vi } from 'vitest'
 
+import { loadAllBundledLocales } from './src/i18n/catalog'
 import {
   captureBaselineNodeState,
   hasCapturedBaselineNodeState,
@@ -25,6 +26,11 @@ if (!hasCapturedBaselineNodeState()) {
 }
 
 cleanHolder[CLEAN_FOR_NEXT_FILE_SYMBOL] = false
+
+// Production loads a bundled locale's chunk on demand, so only English is in
+// memory at boot. Tests expect every catalog present synchronously (they pass
+// `initialLocale` or iterate the whole table).
+await loadAllBundledLocales()
 
 afterEach(() => activeReset.resetDesktopNodeTestState())
 
