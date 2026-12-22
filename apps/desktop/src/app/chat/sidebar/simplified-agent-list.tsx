@@ -199,9 +199,12 @@ function useAgentScroll({ agents, allSessions, revealSession }: SimplifiedAgentL
     scroller.addEventListener('keydown', takeControl)
 
     return () => {
-      if (restored.current && pending === null && scroller.scrollTop !== $sidebarAgentScroll.get()) {
-        pending = scroller.scrollTop
-      }
+      // PERF: no `scroller.scrollTop` re-read here. This cleanup runs while the
+      // drawer's sidebar tree is being deleted on a route pick; reading scrollTop
+      // after those DOM removals forced a full sidebar layout inside the commit
+      // (356 ms at 4x CPU on a session-row switch). Every user scroll already
+      // wrote `pending` through `save`, and `flush` stores it; with no scroll
+      // since the last flush the store's value is already current.
       flush()
       scroller.removeEventListener('scroll', save)
       scroller.removeEventListener('wheel', takeControl)

@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router'
 
 import { ESCAPE_PRIORITY, isTopEscapeLayer, pushEscapeLayer } from '@/lib/escape-layers'
@@ -80,21 +80,38 @@ export function ShellSheetController() {
   const sheet = useStore($openSheet)
   const shellSheet = useStore($shellSheet)
   const route = `${pathname}${search}`
+  const routeRef = useRef(route)
+  routeRef.current = route
 
-  // Any navigation is a pick (mounting with nothing open is a no-op).
-  useEffect(() => closeOpenSheet(), [route])
+  // Any navigation is a pick (mounting with nothing open is a no-op). Close on
+  // the next frame rather than inside the route commit: dismissing the pane
+  // overlay synchronously unmounted its whole tree before the new transcript
+  // was visible (measured ~450 ms removeChild at 4x CPU on a session-row tap).
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => closeOpenSheet())
+
+    return () => cancelAnimationFrame(frame)
+  }, [route])
 
   useEffect(() => {
     if (!sheet) {
       return
     }
 
+    const openedOnRoute = routeRef.current
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     // The sheet paints in this commit; focus once it has laid out.
     const frame = requestAnimationFrame(() => sheetFocusTarget(sheet)?.focus({ preventScroll: true }))
 
     return () => {
       cancelAnimationFrame(frame)
+
+      // A route pick closed the sheet: the page navigated to owns focus. Focusing
+      // the opener button here ran a document-wide focus style recalc (and a
+      // tooltip open) inside the route commit — 423 ms at 4x CPU on a row tap.
+      if (routeRef.current !== openedOnRoute) {
+        return
+      }
 
       // Only when focus would otherwise be lost (it was in the sheet, now gone): a pick that
       // navigated has already put focus where the new page wants it.

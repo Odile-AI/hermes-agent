@@ -246,7 +246,21 @@ export function useComposerDraft({
         // transcript's layout for a selection.addRange() (measured 214 ms at
         // 4x CPU on a session switch). The DOM and the caret are already
         // right, so leave both alone.
-        if (!keepFocusedText) {
+        //
+        // The same holds for an UNFOCUSED editor during a session switch that
+        // lands on the empty draft after a send (the usual row-click mid-run):
+        // the text already matches, so repainting + placeCaretEnd only forced a
+        // full style recalc (269 ms addRange at 4x CPU) for an editor that
+        // takes its caret when it next receives focus. Drafts carrying @refs
+        // still repaint so inline chips are re-hydrated.
+        const samePlainDraft =
+          preserveFocusedCaret &&
+          visibleRef.current &&
+          !isElementInHiddenPane(editor) &&
+          !REF_RE.test(next) &&
+          composerPlainText(editor) === next
+
+        if (!keepFocusedText && !samePlainDraft) {
           renderComposerContents(editor, next, { trailingCommitted: true })
 
           if (visibleRef.current && getActiveComposer('caret') === target && !isElementInHiddenPane(editor)) {

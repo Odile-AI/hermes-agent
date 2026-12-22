@@ -156,11 +156,29 @@ export function NarrowOverlays() {
       return
     }
 
-    return $userSessionOpenRevision.listen(revision => {
+    let frame: number | undefined
+
+    const stop = $userSessionOpenRevision.listen(revision => {
       if (revision !== LAUNCH_USER_SESSION_OPEN) {
-        setReveal(null)
+        // PERF: dismiss on the next frame, not inside the row click. Dismissing
+        // synchronously batched the sheet's whole tree being removed into the
+        // route-switch commit (~450 ms removeChild at 4x CPU); the next frame
+        // lets the transcript commit paint first.
+        if (frame !== undefined) {
+          cancelAnimationFrame(frame)
+        }
+
+        frame = requestAnimationFrame(() => setReveal(null))
       }
     })
+
+    return () => {
+      stop()
+
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame)
+      }
+    }
   }, [portal])
 
   // The revealed overlay spans the full viewport height (inset-y-0 below), so

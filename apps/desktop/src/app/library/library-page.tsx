@@ -23,8 +23,16 @@ import { PageCard, PageSection, PageSectionHeader } from '../redesign/page-secti
 import { chatOfItem, downloadItem, openFileItem, openItemChat } from './library-actions'
 import { ImageGrid, ItemTable, Pager } from './library-collections'
 import { useLibraryCopy } from './library-copy'
-import { ImageLightbox, ImagePreview } from './library-image-view'
-import { MarkdownPreviewView } from './library-markdown-view'
+import { lazyComponent } from '@/lib/lazy-view'
+// PERF/ODL-1073: both preview surfaces are rendered only after a tap on an
+// item. Loading them (and the markdown/code-editor stack behind
+// MarkdownPreviewView) statically put ~95 KB of preview-file/code-editor in
+// the Library page's chunk graph — so a first Library visit during a stream
+// spent most of its second on chunk fetch/eval. Lazy now; the page's own
+// chunk keeps the library collections and pager.
+const ImagePreview = lazyComponent(async () => (await import('./library-image-view')).ImagePreview)
+const ImageLightbox = lazyComponent(async () => (await import('./library-image-view')).ImageLightbox)
+const MarkdownPreviewView = lazyComponent(async () => (await import('./library-markdown-view')).MarkdownPreviewView)
 import { useItemIndex } from './use-item-index'
 
 const IMAGE_PAGE = 24

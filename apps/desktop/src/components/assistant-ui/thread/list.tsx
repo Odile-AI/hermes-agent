@@ -868,10 +868,24 @@ function useThreadScrollStorageKey(sessionKey: string | null | undefined, scroll
 function useThreadRunStartSnap(
   cancelRestoreRef: RefObject<(() => void) | null>,
   scrollRef: RefObject<HTMLElement | null>,
-  scrollToBottomUnlessSelecting: (...args: Parameters<ScrollToBottom>) => unknown
+  scrollToBottomUnlessSelecting: (...args: Parameters<ScrollToBottom>) => unknown,
+  isAtBottom: boolean
 ): void {
+  // PERF: the pinned case needs no synchronous geometry read. Reading
+  // `scrollHeight - scrollTop - clientHeight` inside the submit event forced a
+  // full transcript layout (134 ms self at 4x CPU, the whole task ~460 ms) and
+  // delayed the provider request; the stick's ResizeObserver already follows
+  // the new turn's growth. Only an off-bottom reader still measures, so the
+  // near-bottom snap keeps its old meaning.
+  const atBottomRef = useRef(isAtBottom)
+  atBottomRef.current = isAtBottom
   useAuiEvent('thread.runStart', () => {
     cancelRestoreRef.current?.()
+
+    if (atBottomRef.current) {
+      return
+    }
+
     const el = scrollRef.current
 
     if (el && shouldSnapOnRunStart(el.scrollHeight - el.scrollTop - el.clientHeight)) {
@@ -1176,7 +1190,7 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
     scrollToBottomUnlessSelecting
   })
   useThreadEditHold(scrollRef, stopScroll)
-  useThreadRunStartSnap(cancelRestoreRef, scrollRef, scrollToBottomUnlessSelecting)
+  useThreadRunStartSnap(cancelRestoreRef, scrollRef, scrollToBottomUnlessSelecting, isAtBottom)
 
   // Live scroll state of the CURRENT session, updated on every scroll event
   // AND on content height changes (ResizeObserver). The RO leg is what keeps

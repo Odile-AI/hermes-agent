@@ -649,12 +649,34 @@ export function placeCaretEnd(element: HTMLElement) {
     return
   }
 
-  const range = document.createRange()
   const selection = window.getSelection()
+  const range = document.createRange()
 
   range.selectNodeContents(element)
   range.collapse(false)
-  selection?.removeAllRanges()
+
+  // PERF: clearing the draft on send leaves the caret collapsed inside the
+  // editor at its end already. Re-seating the same Range was a no-op that still
+  // invalidated styles and forced a layout of the whole transcript inside the
+  // submit event (42 ms removeAllRanges + ~200 ms style/layout at 4x CPU),
+  // which delayed the provider request and the first token's paint. Only write
+  // the selection when the caret really is elsewhere.
+  if (selection?.rangeCount === 1) {
+    const current = selection.getRangeAt(0)
+
+    if (
+      current.collapsed &&
+      element.contains(current.startContainer) &&
+      current.compareBoundaryPoints(Range.END_TO_END, range) === 0
+    ) {
+      revealCaret(element)
+
+      return
+    }
+  }
+
+  // `addRange` replaces an existing range in Chromium/WebKit; a separate
+  // `removeAllRanges` doubled the selection mutation and its style recalc.
   selection?.addRange(range)
   revealCaret(element)
 }
@@ -722,6 +744,14 @@ export function revealCaret(editor: HTMLElement) {
   pendingReveals.add(editor)
   window.requestAnimationFrame(() => {
     pendingReveals.delete(editor)
+
+    // PERF: an empty editor has nothing to scroll to; measuring its caret box
+    // forced a style/layout pass inside the first frame after submit/switch
+    // (122 ms getBoundingClientRect + layout at 4x CPU) and delayed the first
+    // streamed token's paint. Checking the text needs no layout.
+    if (!editor.isConnected || !editor.textContent) {
+      return
+    }
 
     const selection = window.getSelection()
     const range = selection?.rangeCount ? selection.getRangeAt(0) : null
