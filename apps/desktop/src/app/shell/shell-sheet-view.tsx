@@ -82,12 +82,20 @@ export function ShellSheetController() {
   const route = `${pathname}${search}`
   const routeRef = useRef(route)
   routeRef.current = route
+  const mountedRef = useRef(false)
 
   // Any navigation is a pick (mounting with nothing open is a no-op). Close on
   // the next frame rather than inside the route commit: dismissing the pane
   // overlay synchronously unmounted its whole tree before the new transcript
   // was visible (measured ~450 ms removeChild at 4x CPU on a session-row tap).
+  // The mount pass schedules nothing: a deferred close there would land on the
+  // next frame and could shut a sheet opened in the meantime.
   useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true
+      return
+    }
+
     const frame = requestAnimationFrame(() => closeOpenSheet())
 
     return () => cancelAnimationFrame(frame)

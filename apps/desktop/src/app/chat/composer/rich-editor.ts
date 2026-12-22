@@ -675,8 +675,9 @@ export function placeCaretEnd(element: HTMLElement) {
     }
   }
 
-  // `addRange` replaces an existing range in Chromium/WebKit; a separate
-  // `removeAllRanges` doubled the selection mutation and its style recalc.
+  // `addRange` replaces the selection in Chromium/WebKit; removeAllRanges keeps
+  // the jsdom (and older WebKit) path honest when a range is already seated.
+  selection?.removeAllRanges()
   selection?.addRange(range)
   revealCaret(element)
 }

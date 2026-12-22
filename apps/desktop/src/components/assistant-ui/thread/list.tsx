@@ -871,18 +871,21 @@ function useThreadRunStartSnap(
   scrollToBottomUnlessSelecting: (...args: Parameters<ScrollToBottom>) => unknown,
   isAtBottom: boolean
 ): void {
-  // PERF: the pinned case needs no synchronous geometry read. Reading
-  // `scrollHeight - scrollTop - clientHeight` inside the submit event forced a
-  // full transcript layout (134 ms self at 4x CPU, the whole task ~460 ms) and
-  // delayed the provider request; the stick's ResizeObserver already follows
-  // the new turn's growth. Only an off-bottom reader still measures, so the
-  // near-bottom snap keeps its old meaning.
+  // PERF: the pinned case needs no extra geometry read. The known
+  // `isAtBottom` flag substitutes for `scrollHeight - scrollTop - clientHeight`
+  // inside the submit event, which forced a full transcript layout (134 ms
+  // self at 4x CPU, the whole task ~460 ms) and delayed the provider request;
+  // the stick's ResizeObserver already follows the new turn's growth. An
+  // off-bottom reader still measures, so the near-bottom snap keeps its old
+  // meaning.
   const atBottomRef = useRef(isAtBottom)
   atBottomRef.current = isAtBottom
   useAuiEvent('thread.runStart', () => {
     cancelRestoreRef.current?.()
 
     if (atBottomRef.current) {
+      void scrollToBottomUnlessSelecting('instant')
+
       return
     }
 

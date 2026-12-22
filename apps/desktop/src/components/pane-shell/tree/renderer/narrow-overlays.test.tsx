@@ -27,6 +27,10 @@ beforeAll(() => {
   stubResizeObserver()
 })
 
+// The drawer dismisses on the frame after a session open (so the transcript
+// commit paints first), so a dismissal assertion has to let that frame run.
+const flushFrame = () => act(() => new Promise(resolve => requestAnimationFrame(() => resolve(undefined))))
+
 const disposers: (() => void)[] = []
 
 const registerPane = (id: string, title: string, data: Record<string, unknown>, body: string) => {
@@ -440,7 +444,7 @@ describe('narrow overlay and an explicit session open', () => {
     _resetUserSessionOpenForTests()
   })
 
-  it('dismisses the drawer when the person opens a chat', () => {
+  it('dismisses the drawer when the person opens a chat', async () => {
     asNativeDesktop()
     const { queryByTestId } = render(<NarrowOverlays />)
 
@@ -448,11 +452,12 @@ describe('narrow overlay and an explicit session open', () => {
     expect(queryByTestId('sessions-body')).toBeTruthy()
 
     act(() => noteUserSessionOpen())
+    await flushFrame()
 
     expect(queryByTestId('sessions-body')).toBeNull()
   })
 
-  it('dismisses it even when the chosen chat is already on screen', () => {
+  it('dismisses it even when the chosen chat is already on screen', async () => {
     asNativeDesktop()
     const { queryByTestId } = render(<NarrowOverlays />)
 
@@ -460,16 +465,18 @@ describe('narrow overlay and an explicit session open', () => {
     // the open intent alone, not on the id changing underneath it.
     revealPane('sessions')
     act(() => noteUserSessionOpen())
+    await flushFrame()
 
     expect(queryByTestId('sessions-body')).toBeNull()
   })
 
-  it('still opens normally after a dismissal', () => {
+  it('still opens normally after a dismissal', async () => {
     asNativeDesktop()
     const { queryByTestId } = render(<NarrowOverlays />)
 
     revealPane('sessions')
     act(() => noteUserSessionOpen())
+    await flushFrame()
     expect(queryByTestId('sessions-body')).toBeNull()
 
     revealPane('sessions')

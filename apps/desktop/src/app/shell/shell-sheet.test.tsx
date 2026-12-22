@@ -172,10 +172,11 @@ describe('sheet behaviour', () => {
     expect(container.querySelector('[data-slot="sheet-scrim"]')).toBeNull()
   })
 
-  it('closes when a destination is picked (any navigation)', () => {
+  it('closes when a destination is picked (any navigation)', async () => {
     render(<Shell />)
     act(() => openShellSheet('page'))
     fireEvent.click(screen.getByRole('button', { name: 'go' }))
+    await flushFrame()
     expect($shellSheet.get()).toBeNull()
   })
 })

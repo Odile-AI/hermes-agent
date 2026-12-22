@@ -379,15 +379,12 @@ export function useTranscriptEdgePaging({
       const nextScrollTop = el.scrollTop
 
       if (el.hasAttribute('data-timeline-jumping') || !seeded) {
+        // The first scroll only seeds the baseline. With no read in the
+        // commit there is no prior position to compare against, and treating
+        // it as an edge would double-fire on a no-op scroll at the bottom.
+        // Edge wheel/touch gestures and PageUp/PageDown call the pagers
+        // directly; a later scroll movement checks the edge as before.
         seedFrom(nextScrollTop)
-
-        // A scroll before the deferred baseline can still land at either edge.
-        // The paging helpers ignore timeline jumps and unsettled restores.
-        if (nextScrollTop <= TOP_EDGE_PX) {
-          tryShowEarlier()
-        } else if (isHistorical) {
-          tryShowNewer()
-        }
 
         return
       }
