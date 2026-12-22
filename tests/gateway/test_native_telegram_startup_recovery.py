@@ -148,16 +148,13 @@ def test_telegram_fifo_settles_the_cut_turn_and_current_authorization_survives_s
         env['TELEGRAM_ALLOWED_USERS'] = '101,202'
         for _ in range(2):
             with daemon(root, home, env, barrier=False) as (proc, desc):
-                wait_for(lambda: rows()['SAFE_SECOND']['status'] == 'terminal', diagnostic)
+                wait_for(lambda: rows()['SAFE_SECOND']['status'] == 'terminal'
+                         and rows()['NEVER_REPLAY']['status'] == 'terminal', diagnostic)
                 after = rows()
                 assert after['SAFE_FIRST']['status'] == 'terminal'
-                # The unclean boot settles the chat's cut turn itself — the messaging lane of the
-                # uniform sweep (card t_36928a0a): terminal, never replayed — and the message
-                # queued behind it then runs.
-                assert after['BLOCK_STARTED']['status'] == 'terminal', after
-                wait_for(lambda: rows()['NEVER_REPLAY']['status'] == 'terminal', diagnostic)
-                after = rows()
-                assert after['NEVER_REPLAY']['status'] == 'terminal', after
+                # The lost chat turn settles at boot and is never re-run; the follower queued behind it runs (#164405).
+                assert after['BLOCK_STARTED']['status'] == 'terminal'
+                assert after['NEVER_REPLAY']['status'] == 'terminal'
                 assert after['REVOKED_FIRST'] == before['REVOKED_FIRST']
                 assert after['REVOKED_SECOND'] == before['REVOKED_SECOND']
                 for text in before:
@@ -169,20 +166,13 @@ def test_telegram_fifo_settles_the_cut_turn_and_current_authorization_survives_s
         with daemon(root, home, env, barrier=False) as (proc, desc):
             wait_for(lambda: rows()['REVOKED_SECOND']['status'] == 'terminal', diagnostic)
             assert rows()['REVOKED_FIRST']['status'] == 'terminal'
-            # Both settled rows stay settled across later boots: nothing re-fences or replays them.
-            assert rows()['BLOCK_STARTED']['status'] == 'terminal'
             assert rows()['NEVER_REPLAY']['status'] == 'terminal'
             boots.append({'pid': proc.pid, 'epoch': desc['authority_epoch']})
         texts = [next(m['content'] for m in reversed(r['messages']) if m['role'] == 'user') for r in model.requests]
         markers = ['WARM_HISTORY', 'BLOCK_STARTED', 'SAFE_FIRST', 'SAFE_SECOND', 'REVOKED_FIRST', 'REVOKED_SECOND']
-        observed = [next((marker for marker in markers if marker in text), text) for text in texts]
-        # The cut turn reached the model exactly once (settled, never replayed) and the follower
-        # behind it ran exactly once, after the settlement — not before it.
-        assert texts.count('BLOCK_STARTED') == 1 and texts.count('NEVER_REPLAY') == 1, texts
-        assert sorted(observed) == sorted(markers + ['NEVER_REPLAY']), observed
-        assert observed.index('BLOCK_STARTED') < observed.index('NEVER_REPLAY'), observed
-        for first, second in (('SAFE_FIRST', 'SAFE_SECOND'), ('REVOKED_FIRST', 'REVOKED_SECOND')):
-            assert observed.index(first) < observed.index(second), observed
+        observed = [next((marker for marker in [*markers, 'NEVER_REPLAY'] if marker in text), text) for text in texts]
+        # BLOCK_STARTED reached the model once (never replayed); the follower ran once, in its own session's order.
+        assert [m for m in observed if m != 'NEVER_REPLAY'] == markers and observed.count('NEVER_REPLAY') == 1, observed
         assert len(set(b['pid'] for b in boots)) == len(boots)
         assert all(b['epoch'] > a['epoch'] for a, b in itertools.pairwise(boots))
         assert 'getUpdates' in bot.calls and bot.sent

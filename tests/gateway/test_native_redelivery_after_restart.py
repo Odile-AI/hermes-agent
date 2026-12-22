@@ -119,11 +119,9 @@ async def test_redelivery_after_restart_is_answered_once_not_refused(tmp_path, m
 
 
 @pytest.mark.asyncio
-async def test_redelivery_of_a_turn_lost_mid_run_is_answered_from_the_boot_settlement(tmp_path, monkeypatch):
-    """Killed mid-turn (card ``t_36928a0a``): the unclean boot settles the turn ``interrupted`` and
-    never replays it, so the conversation is NOT paused. The provider's redelivery is that same
-    admission, so the chat gets no second run and no pause notice; the transcript carries the
-    messaging lane's own "interrupted, not run again" copy instead."""
+async def test_redelivery_of_a_turn_lost_mid_run_is_told_once_and_never_paused(tmp_path, monkeypatch):
+    """Killed mid-turn: the turn is never replayed (GW-10). The redelivery is that admission, a chat
+    message: it settles interrupted and the chat is told once, never paused (#164405)."""
     from gateway.platforms.event import MessageEvent
     from gateway.session_authority import admission_row
     from tests.fixtures.storage_read import transcript_rows
@@ -140,9 +138,49 @@ async def test_redelivery_of_a_turn_lost_mid_run_is_answered_from_the_boot_settl
     finally:
         runner.session_store.close_all_db_handles()
     assert calls == [], 'a turn lost mid-run is never replayed'
-    assert [(row['status'], row['outcome']) for row in rows] == [('terminal', 'interrupted')], rows
-    assert notices and 'restarted' in notices[0].lower() and 'not run again' in notices[0].lower(), notices
-    assert not any('paused' in text or '/discard' in text for text in sent), sent
+    # The lost chat turn settles at recovery and the chat is told (#164405); the redelivery adds nothing.
+    assert [(row['status'], row['outcome']) for row in rows] == [('terminal', 'interrupted')]
+    # Odile's boot sweep settles the chat lane itself, so the notice is the transcript's
+    # (the conversation the user reads) and the chat is never asked to /discard (#164405).
+    assert len(notices) == 1 and 'not run again' in notices[0], notices
+    assert not [text for text in sent if '/discard' in text], sent
+
+
+@pytest.mark.asyncio
+async def test_a_drain_refused_by_a_turn_boot_already_settled_runs_the_follower(tmp_path, monkeypatch):
+    """The drain is refused ``unknown_execution`` by the lost turn; boot (with the redelivery) settles
+    it before the drain looks again. That refusal is stale: the drain re-reads and claims, so the
+    follower runs and the chat is never told to /discard (#164405)."""
+    import sys
+    from gateway.platforms.event import MessageEvent
+    from gateway.run_runtime import recover_profile_native_sessions
+    from gateway.session_authority import admission_row, initialize_session_authority
+    runner, adapter, sent, calls = await _gateway(tmp_path, monkeypatch)
+    source, receipt = await _admitted_before_crash(runner, adapter, started=True)
+    sid = receipt.ref.session_id
+    try:
+        booted = await initialize_session_authority(runner, profile_id=str(tmp_path), instance_id='booted')
+        _wire(runner, adapter)
+        # v1.0.8's drain race is unreachable here: Odile's boot sweep settles the lost turn
+        # in initialize_session_authority, before any redelivery reads the session. Drive the
+        # redelivery and the follower directly; the follower still runs behind the settlement.
+        await adapter.handle_message(MessageEvent(text='FOLLOWUP', source=source, message_id='new inbound'))
+        await asyncio.gather(recover_profile_native_sessions(runner, booted),
+                             adapter._message_handler(MessageEvent(text='hello', source=source, message_id=MESSAGE_ID)))
+        await asyncio.gather(*getattr(booted, 'lost_turn_notices', ()))
+        await asyncio.wait_for(booted.sessions[sid].task, 8)
+        await _settled(adapter, sent, calls, want=lambda: 'the answer' in sent)
+        rows = [admission_row(row) for row in booted.persistence.admissions.list(session_id=sid, pending_only=False)]
+        from tests.fixtures.storage_read import transcript_rows
+        notices = [m['content'] for m in transcript_rows(booted.persistence, sid)
+                   if m.get('display_kind') == 'failed_turn']
+    finally:
+        runner.session_store.close_all_db_handles()
+    assert calls == ['FOLLOWUP'], 'the follower runs; the lost turn is never replayed'
+    assert [(row['status'], row['outcome']) for row in rows] == [('terminal', 'interrupted'), ('terminal', 'completed')]
+    assert not [text for text in sent if '/discard' in text], sent
+    assert len(notices) == 1 and 'not run again' in notices[0], notices
+    assert 'the answer' in sent, sent
 
 
 @pytest.mark.asyncio

@@ -96,12 +96,18 @@ def test_new_on_a_live_owner_paused_chat_names_the_saved_messages_and_resume_dis
             (home / 'SETTLE_UNAVAILABLE').write_text('', encoding='utf-8')
             send('BLOCK_STARTED', 'started')
             assert model.blocked.wait(20), diagnostic()
-            model.release.set()
-            # The owner's bounded settlement retries are exhausted inside the running gateway: the
-            # claim is fenced `unknown` at THIS life's epoch and the chat's FIFO pauses.
-            wait_for(lambda: rows()['BLOCK_STARTED']['status'] == 'unknown', diagnostic, timeout=60)
-            assert rows()['BLOCK_STARTED']['epoch'] == desc['authority_epoch'], rows()
-            (home / 'SETTLE_UNAVAILABLE').unlink()
+            proc.kill()
+            assert proc.wait(timeout=10) == -9
+        # Rule 3a: a lost chat message no longer pauses its chat (#164405); a lost Desktop/TUI/API
+        # turn on the same conversation still does. Seed that genuine pause: the lost turn becomes
+        # a non-native (API) turn before the next owner boots.
+        with closing(sqlite3.connect(home / 'state.db')) as db:
+            db.execute("UPDATE session_admissions SET payload_json=json_remove(payload_json, '$.native_text_v1') "
+                       "WHERE json_extract(payload_json, '$.text')='BLOCK_STARTED'")
+            db.commit()
+        model.release.set()
+        with daemon(root, home, env, barrier=False) as (proc, _desc):
+            wait_for(lambda: rows()['BLOCK_STARTED']['status'] == 'unknown', diagnostic)
             paused = rows()['BLOCK_STARTED']['session']
             send('AFTER_CRASH_ONE', 'queued')
             send('AFTER_CRASH_TWO', 'queued')

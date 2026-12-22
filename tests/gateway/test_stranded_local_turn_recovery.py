@@ -154,7 +154,9 @@ async def test_the_unclean_start_settles_the_drills_turn_and_a_resumed_prompt_ru
                     after_id: ('terminal', 'completed')}
         await async_wait_until(lambda: _statuses(authority.persistence, sid) == expected, timeout=20,
                                interval=.02, what='the resumed prompt to run and settle')
-        assert executed == ['FOLLOWER', 'AFTER_RESTART'], executed
+        # v1.0.8 combines a session's waiting followers with a later prompt into ONE ordered
+        # follow-up turn; both rows still settle on their own receipts.
+        assert executed == ['FOLLOWER\n\nAFTER_RESTART'], executed
     finally:
         await client.close()
         store.close_all_db_handles()

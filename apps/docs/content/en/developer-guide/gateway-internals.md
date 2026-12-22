@@ -100,13 +100,33 @@ row is refused with `stale_generation`. Desktop shows such a row in the queue pa
 discard closes it with a Hermes notice (like a failed turn), so it is never merged into the
 follower's model request.
 
-A messaging user (Telegram, Discord, ...) whose session is paused on such a row is told once per
-pause episode, through the adapter's ordinary reply path, that the conversation is paused and which
-command in that chat settles it (`/discard`, or `/hermes discard` on Slack); later messages onto the
-same pause are admitted silently and stay queued. Their delivery waiters are released with the pause
-reason instead of parking the adapter loop. `/reset` rotates the route to a new session (the lost
-turn and its followers stay on the old one); the operator can alternatively resolve the unknown row
-from Desktop or the CLI.
+A messaging user's own chat message (Telegram, Discord, Slack, WeChat, ...: a native envelope,
+not a hosted room dispatch) does not pause its chat. Its lost turn settles `interrupted` through
+the same fenced resolution (never re-run, with a transcript notice), the chat is told that the
+request was stopped, was not re-run, may have partly run, and that the conversation continues, and the messages
+queued behind it run. Startup recovery does this as soon as the chat's adapter is connected, so
+nobody has to write first; the drain does the same for a turn fenced while serving, and so does a
+redelivery of that same message arriving before recovery (`gateway/session_unattended_unknown.py`).
+The settlement uses `resolve_unknown(owner_settle=True)`: exactly one caller wins the transition
+(any concurrent one gets `stale_generation`) and only the winner tells the chat, on a tracked task
+bounded at 60 s so a slow send never holds up another chat's recovery (a retiring owner gives those
+sends 5 s before its adapters go, and logs any it cancels).
+Every such lost turn gets that one note, which says it may have partly run and asks the user to
+check before resending, even when its reply was already written before the crash: nothing infers
+that a lost turn finished. Turns that had settled before the crash keep their ordinary delivery. A redelivery
+re-reads the exact admission and generation before it would pause.
+
+A messaging user whose session is still paused this way (a lost Desktop, TUI or API turn on it) is told, through
+the adapter's ordinary reply path, that the conversation is paused and how to get it moving
+again (`/discard` the lost turn, or `/reset` to start a fresh conversation). Because only the user can lift this pause, a later message is
+told again once 15 minutes have passed since the last notice; messages in between are admitted
+silently and stay queued. A transient pause (a restart drain, a head blocked behind running
+work) lifts on its own and is announced once per episode. The notice clock resets when the FIFO
+moves again. Their delivery waiters are released with the pause reason instead of parking the
+adapter loop. `/reset` rotates the route to a new session (the lost turn and its followers stay
+on the old one); the operator can alternatively resolve the unknown row from Desktop or the CLI.
+
+Odile's boot sweep settles the pause anyway: at the next start every turn still fenced `unknown` on a Desktop, TUI or API lane is settled `interrupted` by the boot's recovery (`gateway/session_stranded_unknown.py`), so its followers run in order instead of waiting for a person (card `t_36928a0a`).
 
 ## Shared authority prompt attachments
 

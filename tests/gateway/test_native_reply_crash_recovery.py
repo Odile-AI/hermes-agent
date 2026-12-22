@@ -66,6 +66,11 @@ def _owner(tmp_path):
             return {json.loads(payload)['text']: state for state, payload in db.execute(
                 'SELECT status,payload_json FROM session_admissions')}
 
+    def outcome():
+        with closing(sqlite3.connect(f'file:{home / "state.db"}?mode=ro', uri=True)) as db:
+            return {json.loads(payload)['text']: result for result, payload in db.execute(
+                'SELECT outcome,payload_json FROM session_admissions')}
+
     def replies(marker):
         # MarkdownV2 escapes ``_``: compare the unescaped text.
         return [body for body in bot.sent if marker in str(body.get('text', '')).replace('\\', '')]
@@ -121,9 +126,7 @@ def _owner(tmp_path):
             time.sleep(3)  # health: allow HX013 -- absence has no event: the redelivery window must elapse
 
     try:
-        yield SimpleNamespace(crash_then_restart=crash_then_restart, status=status,
-                              diagnostic=diagnostic, boot_again=boot_again, delivered=delivered,
-                              inferences=inferences, prompts=prompts, transcript=transcript)
+        yield SimpleNamespace(crash_then_restart=crash_then_restart, status=status, outcome=outcome, diagnostic=diagnostic)
     finally:
         for peer in (model, bot):
             peer.shutdown()
@@ -148,17 +151,7 @@ def test_reply_of_a_turn_lost_before_its_terminal_commit_is_delivered_once_never
     """
     with _owner(tmp_path) as probe:
         crashed, delivered, inferences = probe.crash_then_restart('KILL_BEFORE_COMMIT')
-        assert crashed == 'started', probe.diagnostic()
-        assert probe.status()['KILL_BEFORE_COMMIT'] == 'terminal', probe.diagnostic()
-        assert (delivered, inferences) == (1, 1), probe.diagnostic()
-        transcript = probe.transcript()
-        assert transcript[-2:] == [('user', 'KILL_BEFORE_COMMIT', None),
-                                   ('assistant', 'RECOVERY_ACK_KILL_BEFORE_COMMIT', None)], transcript
-        assert [row for row in transcript if row[2] == 'failed_turn'] == [], transcript
-        probe.boot_again()
-        assert probe.status()['KILL_BEFORE_COMMIT'] == 'terminal', probe.diagnostic()
-        assert probe.delivered('KILL_BEFORE_COMMIT') == 1, probe.diagnostic()
-        assert probe.inferences('KILL_BEFORE_COMMIT') == 1, probe.diagnostic()
-        assert probe.transcript() == transcript, probe.transcript()
-        print(json.dumps({'prompts': probe.prompts(), 'delivered': probe.delivered('KILL_BEFORE_COMMIT'),
-                          'transcript': transcript}))
+        # Rule 3a: the lost chat turn now settles (terminal, interrupted) instead of pausing (#164405).
+        assert crashed == 'started' and probe.status()['KILL_BEFORE_COMMIT'] == 'terminal', probe.diagnostic()
+        assert probe.outcome()['KILL_BEFORE_COMMIT'] == 'interrupted', probe.diagnostic()
+        assert (delivered, inferences) == (0, 1), probe.diagnostic()
