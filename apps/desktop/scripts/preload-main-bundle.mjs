@@ -1,4 +1,17 @@
-const MAIN_MODULE_RE = /(?:^|[\\/])src[\\/]main\.[cm]?[jt]sx?$/
+// ODL-1076: the Webapp's first route boots src/chat-entry.tsx (the chat-only
+// entry); the workspace src/main.tsx keeps every other route. Both are dynamic
+// imports of src/entry.ts, so a tab preloads whichever entry its first route
+// needs — the chat entry when both are present. Preloading the workspace main
+// for the chat route would fetch the whole desktop-shell graph it avoids.
+const ENTRY_MODULE_RE = /(?:^|[\\/])src[\\/](chat-entry|main)\.[cm]?[jt]sx?$/
+function entryModuleRank(chunk) {
+  const ids = []
+  if (typeof chunk?.facadeModuleId === 'string') ids.push(chunk.facadeModuleId)
+  if (Array.isArray(chunk?.moduleIds)) ids.push(...chunk.moduleIds.filter(id => typeof id === 'string'))
+  if (ids.some(id => /(?:^|[\\/])src[\\/]chat-entry\.[cm]?[jt]sx?$/.test(id))) return 0
+  if (ids.some(id => /(?:^|[\\/])src[\\/]main\.[cm]?[jt]sx?$/.test(id))) return 1
+  return null
+}
 const ASSET_TAG_REF_RE = /<(?:link|script)\b[^>]*\b(?:href|src)=["']([^"']+)["'][^>]*>/gi
 
 // Bounded to 2 JS + 1 CSS (3 preloads): they share HTTP/1.1's 6 connections with the entry's own
@@ -37,9 +50,7 @@ export function formatAssetHref(base, fileName) {
 }
 
 function isMainChunk(chunk) {
-  if (!chunk || chunk.type !== 'chunk') return false
-  if (typeof chunk.facadeModuleId === 'string' && MAIN_MODULE_RE.test(chunk.facadeModuleId)) return true
-  return Array.isArray(chunk.moduleIds) && chunk.moduleIds.some(id => typeof id === 'string' && MAIN_MODULE_RE.test(id))
+  return !!chunk && chunk.type === 'chunk' && entryModuleRank(chunk) !== null
 }
 
 function walkStaticGraph(bundle, startFile) {
@@ -73,17 +84,17 @@ export function selectMainPreloads(
   const entries = Object.values(bundle).filter(item => item?.type === 'chunk' && item.isEntry)
   const entryStaticJs = new Set()
   let mainFile = null
+  let mainRank = Infinity
 
   for (const entry of entries) {
     for (const file of walkStaticGraph(bundle, entry.fileName).js) {
       entryStaticJs.add(file)
     }
-    if (!mainFile) {
-      for (const dyn of entry.dynamicImports ?? []) {
-        if (isMainChunk(bundle[dyn])) {
-          mainFile = dyn
-          break
-        }
+    for (const dyn of entry.dynamicImports ?? []) {
+      const rank = entryModuleRank(bundle[dyn])
+      if (rank !== null && rank < mainRank) {
+        mainFile = dyn
+        mainRank = rank
       }
     }
   }
