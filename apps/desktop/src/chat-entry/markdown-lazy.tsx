@@ -9,7 +9,9 @@ import {
   StreamdownTextPrimitive,
   type SyntaxHighlighterProps
 } from '@assistant-ui/react-streamdown'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useDeferredValue } from 'react'
+
+import { parseMarkdownIntoBlocksCached } from '@/lib/markdown-blocks'
 
 const CachedShikiBlock = lazy(() => import('@/components/chat/shiki-block'))
 
@@ -35,10 +37,25 @@ const COMPONENTS = {
   SyntaxHighlighter: ({ code, language }: SyntaxHighlighterProps) => <CodeBlock code={code} language={language} />
 } as StreamdownTextComponents
 
+const parseSettledMarkdownIntoBlocks = (markdown: string) => parseMarkdownIntoBlocksCached(markdown, false)
+
 export function MarkdownRow({ streaming, text }: { streaming: boolean; text: string }) {
+  // The workspace surface's split (markdown-text.tsx): render the deferred
+  // text so a streaming flush does not run the markdown parse at urgent
+  // priority, and split blocks through the shared cache so a growing reply
+  // re-lexes only its tail and settled blocks keep their identities.
+  const deferred = useDeferredValue(text)
+  const running = streaming && deferred === text
+
   return (
-    <TextMessagePartProvider isRunning={streaming} text={text}>
-      <StreamdownTextPrimitive components={COMPONENTS} lineNumbers={false} mode="streaming" />
+    <TextMessagePartProvider isRunning={running} text={deferred}>
+      <StreamdownTextPrimitive
+        components={COMPONENTS}
+        lineNumbers={false}
+        mode="streaming"
+        parseIncompleteMarkdown={false}
+        parseMarkdownIntoBlocksFn={running ? parseMarkdownIntoBlocksCached : parseSettledMarkdownIntoBlocks}
+      />
     </TextMessagePartProvider>
   )
 }
