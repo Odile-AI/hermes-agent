@@ -4,7 +4,11 @@
 // highlight-engine + WebAssembly lexer load on the first fence, never for
 // prose); nothing here imports the highlighter config or the app's stores.
 import { TextMessagePartProvider } from '@assistant-ui/react'
-import { StreamdownTextPrimitive, type SyntaxHighlighterProps } from '@assistant-ui/react-streamdown'
+import {
+  type StreamdownTextComponents,
+  StreamdownTextPrimitive,
+  type SyntaxHighlighterProps
+} from '@assistant-ui/react-streamdown'
 import { lazy, Suspense } from 'react'
 
 const CachedShikiBlock = lazy(() => import('@/components/chat/shiki-block'))
@@ -29,7 +33,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
 
 const COMPONENTS = {
   SyntaxHighlighter: ({ code, language }: SyntaxHighlighterProps) => <CodeBlock code={code} language={language} />
-}
+} as StreamdownTextComponents
 
 export function MarkdownRow({ streaming, text }: { streaming: boolean; text: string }) {
   return (
