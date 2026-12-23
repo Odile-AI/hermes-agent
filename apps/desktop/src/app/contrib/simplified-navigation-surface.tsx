@@ -1,8 +1,6 @@
 import { useStore } from '@nanostores/react'
-import { type ComponentProps, type CSSProperties, useEffect, useLayoutEffect, useState } from 'react'
+import { type ComponentProps, type CSSProperties, useLayoutEffect, useState } from 'react'
 import { useLocation } from 'react-router'
-
-import { preloadRailPage } from '@/app/page-views'
 
 import { $hiddenStripTabs, $hiddenTreePanes, setTreePaneHidden } from '@/components/pane-shell/tree/store'
 import { setPaneRouteCollapsed } from '@/components/pane-shell/tree/store-route-collapse'
@@ -32,24 +30,6 @@ export function SimplifiedNavigationSurface(props: Props) {
 function NavigationWithChatSidebar(props: Props) {
   const { pathname } = useLocation()
   const focusedChat = useStore($focusedSessionIsTile)
-  // PERF/ODL-1073: warm the Library page's chunk on the first idle after the
-  // shell mounts. ODL-988 code-split the rail pages out of the first route, so
-  // without this a tap on Library during a stream paid for the fetch + eval of
-  // the page chunk inside the route switch (measured 1,268 ms click→commit at
-  // 4x CPU, 390×844). Only the Library chunk: capabilities/terminal stay out
-  // of the first route until their own pane opens. A failed warm-up is
-  // harmless — the click loads it again.
-  useEffect(() => {
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(() => preloadRailPage('artifacts'), { timeout: 3000 })
-
-      return () => window.cancelIdleCallback(id)
-    }
-
-    const id = window.setTimeout(() => preloadRailPage('artifacts'), 1500)
-
-    return () => window.clearTimeout(id)
-  }, [])
   const hiddenTabs = useStore($hiddenStripTabs)
   const hiddenPanes = useStore($hiddenTreePanes)
   // The sign-in recovery screen has the stage to itself (18732:33066). Only a docked sidebar: below
