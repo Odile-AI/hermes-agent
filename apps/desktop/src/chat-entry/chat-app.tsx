@@ -115,7 +115,26 @@ export function ChatApp() {
       }
     }
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    // Warm the reply renderer after the composer has painted: the markdown
+    // stack's load and evaluation are the reply's cost when they land inside
+    // the first reply's render task (a 243-313 ms task at 4× CPU measured);
+    // preloading it on idle keeps that work out of the fence reply without
+    // putting it on the first-route closure.
+    const warm = () => {
+      void import('./markdown-lazy').catch(() => undefined)
+    }
+    let cancelWarm: () => void = () => undefined
+    if (typeof window.requestIdleCallback === 'function') {
+      const idle = window.requestIdleCallback(warm, { timeout: 1500 })
+      cancelWarm = () => window.cancelIdleCallback(idle)
+    } else {
+      const timer = window.setTimeout(warm, 0)
+      cancelWarm = () => window.clearTimeout(timer)
+    }
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      cancelWarm()
+    }
   }, [])
 
   const empty = state.rows.length === 0
