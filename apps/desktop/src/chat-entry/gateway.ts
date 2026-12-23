@@ -47,7 +47,7 @@ async function jsonRequest<T>(bootstrap: ChatBootstrap, path: string, method: st
     method
   })
   if (!response.ok) {
-    throw new Error(`Hermes answered ${response.status} for ${path}`)
+    throw new Error(`Odile answered ${response.status} for ${path}`)
   }
   return (await response.json()) as T
 }
@@ -63,7 +63,7 @@ export async function gatewaySocketUrl(): Promise<string> {
     'POST'
   )
   const ticket = String(minted?.ticket || '').trim()
-  if (!ticket) throw new Error('Hermes did not return a gateway socket ticket')
+  if (!ticket) throw new Error('Odile did not return a gateway socket ticket')
   const url = new URL(`${bootstrap.basePath}/api/ws`, location.origin)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   const params = new URLSearchParams()

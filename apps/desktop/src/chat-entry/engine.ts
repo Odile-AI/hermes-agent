@@ -130,7 +130,7 @@ function handleMessageComplete(event: GatewayEvent): void {
   const payload = (event as { payload?: { error?: unknown; status?: unknown; text?: unknown } }).payload
   const finalText = typeof payload?.text === 'string' ? payload.text : ''
   const failed = typeof payload?.status === 'string' && payload.status === 'error'
-  const error = failed ? (typeof payload?.error === 'string' && payload.error) || finalText || 'Hermes reported an error' : undefined
+  const error = failed ? (typeof payload?.error === 'string' && payload.error) || finalText || 'Odile reported an error' : undefined
   setChatState(current => {
     const rows = current.rows.slice()
     const index = activeStreamingIndex(rows)
@@ -312,7 +312,7 @@ export async function sendPrompt(rawText: string): Promise<boolean> {
         running?: boolean
       }>('session.create', params)
       sessionId = String(created.session_id || '')
-      if (!sessionId) throw new Error('Hermes did not return a session')
+      if (!sessionId) throw new Error('Odile did not return a session')
       const storedId = String(created.stored_session_id || sessionId)
       setChatState(current => ({ ...current, sessionId, storedId }))
       writeHash(storedId)

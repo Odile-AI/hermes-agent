@@ -101,7 +101,7 @@ const AssistantRow = memo(function AssistantRow({ row }: { row: ChatRow }) {
   )
 })
 
-function Composer({ busy }: { busy: boolean }) {
+function Composer({ busy, error }: { busy: boolean; error: null | string }) {
   const editor = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState('')
 
@@ -125,34 +125,45 @@ function Composer({ busy }: { busy: boolean }) {
   }
 
   return (
-    <div className="odl-composer" data-slot="composer-root">
-      <div
-        ref={editor}
-        aria-label="Message Hermes"
-        aria-multiline="true"
-        className="odl-composer-input"
-        contentEditable
-        data-placeholder="Message Hermes"
-        onFocus={warmMarkdown}
-        onInput={event => {
-          warmMarkdown()
-          setDraft((event.currentTarget.innerText || '').replace(/\n$/, ''))
-        }}
-        onKeyDown={onKeyDown}
-        onPointerDown={warmMarkdown}
-        role="textbox"
-        suppressContentEditableWarning
-      />
-      <button
-        aria-label="Send"
-        className="odl-send"
-        disabled={busy || !draft.trim()}
-        onClick={submit}
-        type="button"
-      >
-        Send
-      </button>
-    </div>
+    <>
+      {error ? (
+        <div className="odl-banner-error" id="odl-notice" role="alert">
+          <span className="odl-banner-error-text">{error}</span>
+          <button className="odl-banner-dismiss" onClick={clearError} type="button">
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+      <div className="odl-composer" data-slot="composer-root">
+        <div
+          ref={editor}
+          aria-describedby={error ? 'odl-notice' : undefined}
+          aria-label="Message Odile"
+          aria-multiline="true"
+          className="odl-composer-input"
+          contentEditable
+          data-placeholder="Message Odile"
+          onFocus={warmMarkdown}
+          onInput={event => {
+            warmMarkdown()
+            setDraft((event.currentTarget.innerText || '').replace(/\n$/, ''))
+          }}
+          onKeyDown={onKeyDown}
+          onPointerDown={warmMarkdown}
+          role="textbox"
+          suppressContentEditableWarning
+        />
+        <button
+          aria-label="Send"
+          className="odl-send"
+          disabled={busy || !draft.trim()}
+          onClick={submit}
+          type="button"
+        >
+          Send
+        </button>
+      </div>
+    </>
   )
 }
 
@@ -221,13 +232,8 @@ export function ChatApp() {
             )
           )
         )}
-        {state.error ? (
-          <p className="odl-banner-error" onClick={clearError} role="alert">
-            {state.error}
-          </p>
-        ) : null}
       </main>
-      <Composer busy={state.busy} />
+      <Composer busy={state.busy} error={state.error} />
     </div>
   )
 }

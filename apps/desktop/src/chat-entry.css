@@ -10,9 +10,10 @@
   --odl-error: #8f3418;
   --odl-accent: #1c1813;
   --odl-surface: #fbf6ea;
-  --odl-sans: var(--theme-font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
+  --odl-sans: var(--theme-font-sans, "OpenDyslexic", "Segoe WPC", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif);
 }
 * { box-sizing: border-box; }
+::selection { background: var(--odl-ink); color: var(--odl-bg); }
 html, body, #root { height: 100%; }
 body {
   background: var(--odl-bg);
@@ -24,26 +25,33 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 .odl-chat { display: flex; flex-direction: column; height: 100%; min-height: 100%; }
-.odl-top { align-items: center; display: flex; gap: 12px; justify-content: space-between; padding: 10px 18px 0; }
-.odl-chat-title { background: none; border: 0; color: var(--odl-ink); cursor: pointer; font: inherit; font-size: 14px; max-width: 60%; overflow: hidden; padding: 0; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-.odl-workspace-link { color: var(--odl-muted); font-size: 12.5px; letter-spacing: 0.02em; text-decoration: none; }
+.odl-top { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; padding: 10px 18px 0; }
+.odl-chat-title { background: none; border: 0; color: var(--odl-ink); cursor: pointer; flex: 0 1 auto; font: inherit; font-size: 14px; line-height: 44px; max-width: 60%; min-height: 44px; min-width: 0; overflow: hidden; padding: 0; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.odl-workspace-link { align-items: center; color: var(--odl-muted); display: inline-flex; font-size: 13px; letter-spacing: normal; min-height: 44px; text-decoration: none; }
 .odl-workspace-link:hover { color: var(--odl-ink); text-decoration: underline; }
+.odl-chat-title:focus-visible, .odl-workspace-link:focus-visible, .odl-send:focus-visible, .odl-banner-dismiss:focus-visible { outline: 2px solid var(--odl-ink); outline-offset: 3px; }
+@media (max-width: 560px) {
+  .odl-top .odile-phone-handoff { display: none !important; }
+}
 .odl-thread { flex: 1 1 auto; overflow-y: auto; padding: 18px 18px 8px; width: 100%; max-width: 760px; margin: 0 auto; }
 .odl-intro { display: flex; align-items: center; justify-content: center; min-height: 50%; padding: 24px 8px; }
-.odl-intro-copy { margin: 0; max-width: 30ch; text-align: center; font-size: 17px; line-height: 1.5; color: var(--odl-ink); }
+.odl-intro-copy { margin: 0; max-width: 30ch; text-align: center; font-size: 16px; line-height: 1.6; color: var(--odl-ink); }
 .odl-row { margin: 0 0 16px; }
 .odl-row-user { display: flex; justify-content: flex-end; }
 .odl-bubble { background: var(--odl-surface); border: 1px solid var(--odl-border); border-radius: 14px; margin: 0; max-width: 88%; padding: 9px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .odl-row-assistant { color: var(--odl-ink); }
 .odl-waiting { color: var(--odl-muted); font-size: 14px; margin: 0; }
 .odl-row-error, .odl-banner-error { color: var(--odl-error); font-size: 14px; margin: 6px 0 0; }
-.odl-banner-error { cursor: pointer; }
+.odl-banner-error { align-items: center; display: flex; flex-wrap: wrap; gap: 0 10px; max-width: 760px; margin: 0 auto; padding: 6px 18px 0; width: 100%; }
+.odl-banner-error-text { flex: 1 1 200px; min-width: 0; }
+.odl-banner-dismiss { background: none; border: 0; color: var(--odl-error); cursor: pointer; font: inherit; font-size: 14px; min-height: 44px; padding: 0 6px; text-decoration: underline; }
 .odl-composer { display: flex; align-items: flex-end; gap: 8px; width: 100%; max-width: 760px; margin: 0 auto; padding: 8px 18px 18px; }
-.odl-composer-input { background: var(--odl-surface); border: 1px solid var(--odl-border); border-radius: 16px; color: var(--odl-ink); flex: 1 1 auto; font: inherit; min-height: 46px; max-height: 40vh; overflow-y: auto; outline: none; padding: 11px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.odl-composer-input:focus { border-color: var(--odl-accent); }
-.odl-composer-input:empty::before { color: var(--odl-muted); content: attr(data-placeholder); opacity: 0.75; pointer-events: none; }
+.odl-composer-input { background: var(--odl-surface); border: 1px solid rgba(28, 24, 19, 0.55); border-radius: 16px; color: var(--odl-ink); flex: 1 1 auto; font: inherit; min-height: 46px; max-height: 40vh; overflow-y: auto; padding: 11px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.odl-composer-input:focus { outline: 2px solid var(--odl-ink); outline-offset: 3px; }
+.odl-composer-input:empty::before { color: var(--odl-muted); content: attr(data-placeholder); font-style: italic; opacity: 1; pointer-events: none; }
 .odl-send { background: var(--odl-accent); border: 1px solid var(--odl-accent); border-radius: 14px; color: var(--odl-bg); cursor: pointer; font: inherit; font-size: 14px; min-height: 46px; padding: 0 16px; }
-.odl-send:disabled { cursor: default; opacity: 0.4; }
+.odl-send:disabled { cursor: not-allowed; opacity: 0.38; }
+.odl-send::selection { background: var(--odl-bg) !important; color: var(--odl-ink) !important; }
 .odl-md { overflow-wrap: anywhere; }
 .odl-md > :first-child { margin-top: 0; }
 .odl-md > :last-child { margin-bottom: 0; }
@@ -54,6 +62,11 @@ body {
 .odl-md code { background: var(--odl-surface); border: 1px solid var(--odl-border); border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; padding: 1px 4px; }
 .odl-md pre { background: var(--odl-surface); border: 1px solid var(--odl-border); border-radius: 10px; margin: 0 0 12px; overflow-x: auto; padding: 12px 14px; }
 .odl-md pre code { background: none; border: 0; padding: 0; }
+/* The lazy highlighter writes inline `background-color:transparent` and a
+   GitHub light-dark token palette; on paper the panel and the two inks win. */
+.odl-md pre.shiki { background: var(--odl-surface) !important; color: var(--odl-ink) !important; }
+.odl-md pre.shiki span { color: var(--odl-ink) !important; }
+.odl-md pre.shiki span[style*="6e7781" i] { color: var(--odl-muted) !important; }
 .odl-md blockquote { border-left: 3px solid var(--odl-border); color: var(--odl-muted); margin: 0 0 10px; padding-left: 12px; }
 .odl-md table { border-collapse: collapse; margin: 0 0 12px; width: 100%; }
 .odl-md th, .odl-md td { border: 1px solid var(--odl-border); padding: 6px 9px; text-align: left; }
