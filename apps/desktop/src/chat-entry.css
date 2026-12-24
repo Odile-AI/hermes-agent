@@ -1,15 +1,17 @@
 /* The chat-only first route's sheet (ODL-1076). The palette roles default to
-   the Odile paper-and-ink skin and are overwritten by the gateway-resolved
-   skin (chat-entry/skin.ts); the full vendor sheet loads only on the
-   workspace route. */
+   the Odile core palette (BRAND.md §Palette + §Product extension: --paper
+   #EADFC4, --card #F2E9D4, --panel #DDD0AE, --ink #1C1813, --soft #4A4136,
+   --error #6E2A2A, --edge rgba(28,24,19,.55); no retired v0 paper) and are
+   overwritten by the gateway-resolved skin (chat-entry/skin.ts); the full
+   vendor sheet loads only on the workspace route. */
 :root {
-  --odl-bg: #f6f0e4;
+  --odl-bg: #eadfc4;
   --odl-ink: #1c1813;
   --odl-muted: #4a4136;
-  --odl-border: #cfc9be;
-  --odl-error: #8f3418;
+  --odl-border: rgba(28, 24, 19, 0.55);
+  --odl-error: #6e2a2a;
   --odl-accent: #1c1813;
-  --odl-surface: #fbf6ea;
+  --odl-surface: #f2e9d4;
   --odl-sans: var(--theme-font-sans, "OpenDyslexic", "Segoe WPC", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif);
 }
 * { box-sizing: border-box; }
