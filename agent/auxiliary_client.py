@@ -7122,11 +7122,24 @@ def _resolve_call_client(
             api_key=resolved_api_key or api_key, async_mode=async_mode, main_runtime=main_runtime,
         )
         if client is None and resolved_provider != "auto" and not resolved_base_url:
-            logger.warning("Vision provider %s unavailable, falling back to auto vision backends",
-                           resolved_provider)
-            effective_provider, client, final_model = resolve_vision_provider_client(
-                provider="auto", model=resolved_model, async_mode=async_mode,
-                main_runtime=main_runtime)
+            # Explicit vision provider with no client (plugin absent / no key): consult
+            # only the task's configured fallback_chain, then raise. Walking the auto
+            # vision backends here would send the image to openrouter/nous/deepinfra in
+            # clear when the pinned provider is unavailable — auto walks only for
+            # ``provider: auto``.
+            _explicit = (resolved_provider or "").strip().lower()
+            fb_client, fb_model, fb_label = _try_configured_fallback_for_unavailable_client(
+                task, _explicit)
+            if fb_client is None:
+                nous_detail = nous_credential_failure_detail() if _explicit == "nous" else None
+                raise AuxiliaryClientUnavailable(
+                    nous_detail or missing_provider_credentials_message(_explicit))
+            client, final_model = fb_client, fb_model
+            if async_mode:
+                client, final_model = _to_async_client(
+                    fb_client, fb_model or "", is_vision=True)
+            resolved_provider = fb_label or resolved_provider
+            effective_provider = resolved_provider
         if client is not None:
             resolved_provider = effective_provider or resolved_provider
     else:
