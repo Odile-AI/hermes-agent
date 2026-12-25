@@ -68,17 +68,21 @@ test('selectMainPreloads bounds static JS and CSS by size, excludes entry and la
   })
 })
 
-test('selectMainPreloads preloads the chat entry, not the workspace main, when both are dynamic imports', () => {
+test('selectMainPreloads preloads the workspace main (the Webapp first route), not the chat entry, when both are dynamic imports', () => {
   const bundle = {
     'assets/index-1.js': makeChunk('assets/index-1.js', {
       isEntry: true,
       facadeModuleId: '/repo/apps/desktop/index.html',
-      dynamicImports: ['assets/main-1.js', 'assets/chat-entry-1.js']
+      dynamicImports: ['assets/chat-entry-1.js', 'assets/main-1.js']
     }),
     'assets/main-1.js': makeChunk('assets/main-1.js', {
       facadeModuleId: '/repo/apps/desktop/src/main.tsx',
-      code: 'm'.repeat(90_000)
+      code: 'm'.repeat(90_000),
+      imports: ['assets/main-shared-1.js'],
+      css: ['assets/main-1.css']
     }),
+    'assets/main-shared-1.js': makeChunk('assets/main-shared-1.js', { code: 's'.repeat(1000) }),
+    'assets/main-1.css': makeAsset('assets/main-1.css', 'body{}'),
     'assets/chat-entry-1.js': makeChunk('assets/chat-entry-1.js', {
       facadeModuleId: '/repo/apps/desktop/src/chat-entry.tsx',
       code: 'c'.repeat(30_000),
@@ -90,8 +94,8 @@ test('selectMainPreloads preloads the chat entry, not the workspace main, when b
   }
 
   assert.deepEqual(selectMainPreloads(bundle), {
-    js: ['assets/chat-entry-1.js', 'assets/chat-shared-1.js'],
-    css: ['assets/chat-entry-1.css']
+    js: ['assets/main-1.js', 'assets/main-shared-1.js'],
+    css: ['assets/main-1.css']
   })
 })
 

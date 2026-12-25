@@ -1,10 +1,13 @@
 // Which renderer entry a browser tab boots.
 //
-// The Webapp's first route is the chat entry (src/chat-entry.tsx): the chat
-// route and its composer only. Every other app path — a full-page route, an
-// overlay, an unknown/contributed path — boots the workspace entry
-// (src/main.tsx) as before. Native Desktop (window.hermesDesktop) never takes
-// the chat entry: its first window is the workspace shell.
+// The Webapp's first route — the empty hash, `/`, the new-chat route — boots
+// the workspace entry (src/main.tsx): the Hermes dashboard, with the sidebar
+// and its sessions. A single-segment session id (`#/<session-id>`) boots the
+// slim chat entry (src/chat-entry.tsx): the chat and its composer only. Every
+// other app path — a full-page route, an overlay, an unknown/contributed path
+// — boots the workspace entry as before. Native Desktop
+// (window.hermesDesktop) never takes the chat entry: its first window is the
+// workspace shell.
 //
 // Keep CHAT_RESERVED_PATHS in step with APP_ROUTES in app/routes.ts
 // (first-route.test.ts pins the two sets).
@@ -33,7 +36,6 @@ export const CHAT_RESERVED_PATHS: ReadonlySet<string> = new Set([
 export function isChatEntryRoute(hash: string): boolean {
   const [pathPart] = hash.replace(/^#/, '').split('?')
   const path = pathPart.replace(/\/+$/, '') || '/'
-  if (path === '/' || path === '') return true
   const segment = path.replace(/^\/+/, '')
   if (!segment || segment.includes('/')) return false
   return !CHAT_RESERVED_PATHS.has(segment)

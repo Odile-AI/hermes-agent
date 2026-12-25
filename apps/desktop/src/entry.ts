@@ -11,9 +11,10 @@ const fail = (error: unknown) => {
     .catch(() => undefined)
 }
 
-// ODL-1076: the Webapp's first route (the chat route) boots the chat-only
-// entry — the chat and its composer without the workspace shell. Every other
-// route, and the native Desktop renderer (which never sets the Webapp
+// ODL-1081: the Webapp's first route — the empty hash, `/`, the new-chat route
+// — boots the workspace app (the dashboard): the sidebar and its sessions.
+// A single-segment session id boots the slim chat entry (ODL-1076). Every
+// other route, and the native Desktop renderer (which never sets the Webapp
 // surface), boots the workspace app behind the shared UI-preferences boot.
 if (isWebappSurface() && isChatEntryRoute(window.location.hash)) {
   void import('./chat-entry').catch(fail)

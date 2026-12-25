@@ -19,13 +19,22 @@ describe('first-route: which renderer entry a Webapp tab boots', () => {
     expect(reserved.filter(path => !fullPages.includes(path))).toEqual(['move-to-cloud', 'sessions'])
   })
 
-  it('sends the chat route and single-segment session ids to the chat entry', () => {
+  it('sends the empty hash and the new-chat route to the workspace dashboard, not the chat entry', () => {
+    const dashboardHashes: string[] = []
+
+    dashboardHashes.push('')
+    dashboardHashes.push('#')
+    dashboardHashes.push('#/')
+    dashboardHashes.push('#/?x=1')
+
+    for (const hash of dashboardHashes) {
+      expect(isChatEntryRoute(hash)).toBe(false)
+    }
+  })
+
+  it('sends single-segment session ids to the chat entry', () => {
     const chatHashes: string[] = []
 
-    chatHashes.push('')
-    chatHashes.push('#')
-    chatHashes.push('#/')
-    chatHashes.push('#/?x=1')
     chatHashes.push('#/local-abc123')
     chatHashes.push('#/local-abc123?y=2')
     chatHashes.push('#/2026-12-23')
