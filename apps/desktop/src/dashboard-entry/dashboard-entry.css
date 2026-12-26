@@ -1,0 +1,129 @@
+/* The slim dashboard first route's sheet (ODL-1088). The palette roles
+   default to the Odile core palette (BRAND.md §Palette + §Product extension:
+   --paper #EADFC4, --card #F2E9D4, --panel #DDD0AE, --ink #1C1813,
+   --soft #4A4136, --error #6E2A2A, --edge rgba(28,24,19,.55)) and are
+   overwritten by the gateway-resolved skin (chat-entry/skin.ts); the full
+   vendor sheet loads only on the workspace route. */
+:root {
+  --odl-bg: #eadfc4;
+  --odl-card: #f2e9d4;
+  --odl-panel: #ddd0ae;
+  --odl-ink: #1c1813;
+  --odl-muted: #4a4136;
+  --odl-border: rgba(28, 24, 19, 0.55);
+  --odl-rule: rgba(28, 24, 19, 0.16);
+  --odl-error: #6e2a2a;
+  --odl-accent: #1c1813;
+  --odl-surface: #f2e9d4;
+  --odl-sans: "MonaSans", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --odl-display: var(--odile-display, "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif);
+}
+* { box-sizing: border-box; }
+::selection { background: var(--odl-ink); color: var(--odl-bg); }
+html, body, #root { height: 100%; }
+body {
+  background: var(--odl-bg);
+  color: var(--odl-ink);
+  font-family: var(--odl-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.odl-dash { display: flex; height: 100%; min-height: 100%; width: 100%; background: var(--odl-bg); }
+
+/* Global nav rail */
+.odl-dnav { background: var(--odl-bg); border-right: 1px solid var(--odl-rule); display: flex; flex: 0 0 224px; flex-direction: column; gap: 6px; padding: 14px 10px 12px; }
+.odl-dbrand { align-items: center; display: flex; gap: 9px; padding: 4px 8px 14px; }
+.odl-dbrand-mark, .odl-dagent-mark { align-items: center; background: var(--odl-ink); border-radius: 7px; color: var(--odl-bg); display: inline-flex; flex: 0 0 auto; font-family: var(--odl-display); font-size: 17px; font-weight: 600; height: 26px; justify-content: center; line-height: 1; width: 26px; }
+.odl-dbrand-name { font-family: var(--odl-display); font-size: 20px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; }
+.odl-dnav-list { display: flex; flex-direction: column; gap: 2px; }
+.odl-dnav-foot { display: flex; flex-direction: column; gap: 2px; margin-top: auto; }
+.odl-dnav-item { align-items: center; background: none; border: 0; border-radius: 10px; color: var(--odl-ink); cursor: pointer; display: flex; font: inherit; font-size: 14px; gap: 10px; min-height: 38px; padding: 0 10px; text-align: left; width: 100%; }
+.odl-dnav-item:hover { background: var(--odl-card); }
+.odl-dnav-item:focus-visible, .odl-dnew:focus-visible, .odl-dsession-open:focus-visible, .odl-dsend:focus-visible, .odl-dmenu:focus-visible, .odl-notice-dismiss:focus-visible { outline: 2px solid var(--odl-ink); outline-offset: 2px; }
+.odl-dnav-active { background: var(--odl-panel); }
+.odl-dnav-svg { flex: 0 0 auto; height: 18px; width: 18px; }
+.odl-dnav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The brand script mounts its 44 px phone handoff inside the nav foot (wide)
+   or the header (phone); align it with the nav rows instead of the edge. */
+.odl-dnav-foot .odile-phone-handoff { padding: 0 8px; text-decoration: none; white-space: nowrap; }
+.odl-dtop .odile-phone-handoff { margin-left: auto; padding: 0 4px; text-decoration: none; }
+
+/* Chats panel */
+.odl-dchats { background: var(--odl-card); border-right: 1px solid var(--odl-rule); display: flex; flex: 0 0 268px; flex-direction: column; gap: 4px; overflow-y: auto; padding: 14px 12px; }
+.odl-dchats-head { padding: 2px 6px 4px; }
+.odl-dchats-title { font-family: "Oswald", "MonaSans", sans-serif; font-size: 27px; font-weight: 500; letter-spacing: 0.01em; line-height: 1.1; margin: 0; }
+.odl-dnew { align-items: center; background: var(--odl-bg); border: 1px solid var(--odl-rule); border-radius: 10px; color: var(--odl-ink); cursor: pointer; display: flex; font: inherit; font-size: 14px; gap: 9px; min-height: 40px; padding: 0 10px; text-align: left; width: 100%; }
+.odl-dnew:hover { background: var(--odl-panel); }
+.odl-dnew-ico { align-items: center; border: 1px solid var(--odl-border); border-radius: 50%; display: inline-flex; font-size: 15px; height: 19px; justify-content: center; line-height: 1; width: 19px; }
+.odl-dsection { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
+.odl-dsection-head { color: var(--odl-muted); font-family: var(--odl-sans); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; margin: 0 0 4px; padding: 0 6px; text-transform: uppercase; }
+.odl-dsession { border-radius: 10px; padding: 2px 4px; }
+.odl-dsession:hover { background: var(--odl-bg); }
+.odl-dsession-open { align-items: center; background: none; border: 0; border-radius: 8px; color: var(--odl-ink); cursor: pointer; display: flex; font: inherit; font-size: 14px; min-height: 34px; padding: 0 6px; text-align: left; width: 100%; }
+.odl-dsession-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odl-dsession-meta { color: var(--odl-muted); display: block; font-size: 12px; padding: 0 6px 4px; }
+.odl-dagent-card { align-items: center; background: var(--odl-bg); border: 1px solid var(--odl-rule); border-radius: 12px; display: flex; gap: 10px; margin: 0 2px 8px; padding: 9px 10px; }
+.odl-dagent-text { display: flex; flex-direction: column; min-width: 0; }
+.odl-dagent-name { font-size: 14px; font-weight: 600; }
+.odl-dagent-count { color: var(--odl-muted); font-size: 12px; }
+
+/* Main column */
+.odl-dmain { background: var(--odl-bg); display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.odl-dtop { align-items: center; display: flex; gap: 8px; min-height: 48px; padding: 8px 14px 0; }
+.odl-dmenu { align-items: center; background: none; border: 1px solid var(--odl-rule); border-radius: 10px; color: var(--odl-ink); cursor: pointer; display: none; height: 38px; justify-content: center; width: 38px; }
+.odl-dmenu svg { height: 18px; width: 18px; }
+.odl-dscroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 18px; }
+.odl-dwelcome { align-items: center; display: flex; flex-direction: column; justify-content: center; min-height: 100%; padding: 24px 8px 8px; text-align: center; }
+.odl-dwelcome-title { font-family: var(--odl-display); font-size: clamp(30px, 4.2vw, 46px); font-weight: 500; letter-spacing: -0.02em; line-height: 1.05; margin: 0 0 10px; }
+.odl-dwelcome-copy { color: var(--odl-muted); font-size: 15px; margin: 0; }
+
+.odl-dthread { margin: 0 auto; max-width: 760px; padding: 12px 0 8px; width: 100%; }
+.odl-drow { margin: 0 0 16px; }
+.odl-drow-user { display: flex; justify-content: flex-end; }
+.odl-dbubble { background: var(--odl-card); border: 1px solid var(--odl-border); border-radius: 14px; margin: 0; max-width: 88%; overflow-wrap: anywhere; padding: 9px 14px; white-space: pre-wrap; }
+.odl-drow-assistant { color: var(--odl-ink); }
+.odl-waiting { color: var(--odl-muted); font-size: 14px; margin: 0; }
+.odl-row-error, .odl-notice { color: var(--odl-error); font-size: 14px; margin: 6px 0 0; }
+.odl-notice { align-items: center; display: flex; flex-wrap: wrap; gap: 0 10px; margin: 0 auto; max-width: 760px; padding: 6px 18px 0; width: 100%; }
+.odl-notice-text { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.odl-notice-dismiss { background: none; border: 0; color: var(--odl-error); cursor: pointer; font: inherit; font-size: 14px; min-height: 44px; padding: 0 6px; text-decoration: underline; }
+
+.odl-dcomposer { align-items: flex-end; display: flex; gap: 8px; margin: 0 auto; max-width: 760px; padding: 8px 18px 18px; width: 100%; }
+.odl-dinput { background: var(--odl-surface); border: 1px solid var(--odl-border); border-radius: 16px; color: var(--odl-ink); flex: 1 1 auto; font: inherit; max-height: 40vh; min-height: 46px; overflow-wrap: anywhere; overflow-y: auto; padding: 11px 14px; white-space: pre-wrap; }
+.odl-dinput:focus { outline: 2px solid var(--odl-ink); outline-offset: 3px; }
+.odl-dinput:empty::before { color: var(--odl-muted); content: attr(data-placeholder); font-style: italic; opacity: 1; pointer-events: none; }
+.odl-dsend { background: var(--odl-accent); border: 1px solid var(--odl-accent); border-radius: 14px; color: var(--odl-bg); cursor: pointer; font: inherit; font-size: 14px; min-height: 46px; padding: 0 16px; }
+.odl-dsend:disabled { cursor: not-allowed; opacity: 0.38; }
+.odl-dsend::selection { background: var(--odl-bg) !important; color: var(--odl-ink) !important; }
+
+/* Markdown replies (the lazy renderer, shared with the chat entry). */
+.odl-md { overflow-wrap: anywhere; }
+.odl-md > :first-child { margin-top: 0; }
+.odl-md > :last-child { margin-bottom: 0; }
+.odl-md p { margin: 0 0 10px; }
+.odl-md h1, .odl-md h2, .odl-md h3, .odl-md h4 { font-family: var(--odl-display); font-weight: 500; line-height: 1.2; margin: 16px 0 8px; }
+.odl-md ul, .odl-md ol { margin: 0 0 10px; padding-left: 22px; }
+.odl-md a { color: var(--odl-ink); text-decoration: underline; }
+.odl-md code { background: var(--odl-surface); border: 1px solid var(--odl-border); border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; padding: 1px 4px; }
+.odl-md pre { background: var(--odl-surface); border: 1px solid var(--odl-border); border-radius: 10px; margin: 0 0 12px; overflow-x: auto; padding: 12px 14px; }
+.odl-md pre code { background: none; border: 0; padding: 0; }
+.odl-md pre.shiki { background: var(--odl-surface) !important; color: var(--odl-ink) !important; }
+.odl-md pre.shiki span { color: var(--odl-ink) !important; }
+.odl-md pre.shiki span[style*="6e7781" i] { color: var(--odl-muted) !important; }
+.odl-md blockquote { border-left: 3px solid var(--odl-border); color: var(--odl-muted); margin: 0 0 10px; padding-left: 12px; }
+.odl-md table { border-collapse: collapse; margin: 0 0 12px; width: 100%; }
+.odl-md th, .odl-md td { border: 1px solid var(--odl-border); padding: 6px 9px; text-align: left; }
+.odl-md-plain { margin: 0; white-space: pre-wrap; }
+
+/* Phone: the sidebar sits behind the menu button (the landing's 390 rule). */
+@media (max-width: 860px) {
+  .odl-dnav, .odl-dchats { display: none; }
+  .odl-dmenu { display: inline-flex; }
+  .odl-dash.odl-nav-open .odl-dnav { background: var(--odl-bg); bottom: 0; display: flex; left: 0; position: fixed; top: 0; z-index: 3; }
+  .odl-dash.odl-nav-open .odl-dchats { background: var(--odl-card); bottom: 0; display: flex; left: 224px; position: fixed; top: 0; z-index: 2; width: min(268px, calc(100vw - 224px)); }
+  .odl-dcomposer { padding: 8px 12px 14px; }
+  .odl-dscroll { padding: 8px 12px; }
+}

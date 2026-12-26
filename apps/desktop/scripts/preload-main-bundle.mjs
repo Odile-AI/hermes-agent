@@ -1,16 +1,18 @@
-// The Webapp's first route boots the workspace entry src/main.tsx (the
-// dashboard, ODL-1081); the slim chat entry src/chat-entry.tsx serves a
-// single-segment session id. Both are dynamic imports of src/entry.ts, so a
-// tab preloads whichever entry its first route needs — the workspace main when
-// both are present. Preloading the chat entry for the dashboard would leave
-// the first route fetching the workspace graph with no preload.
-const ENTRY_MODULE_RE = /(?:^|[\\/])src[\\/](chat-entry|main)\.[cm]?[jt]sx?$/
+// The Webapp's first route boots the slim dashboard entry src/dashboard-entry.tsx
+// (ODL-1088); the slim chat entry src/chat-entry.tsx serves a single-segment
+// session id, and the workspace entry src/main.tsx serves every other route.
+// All three are dynamic imports of src/entry.ts, so a tab preloads whichever
+// entry its first route needs — the slim dashboard entry when present, else
+// the workspace main, else the chat entry. Preloading another entry would leave
+// the first route fetching its graph with no preload.
+const ENTRY_MODULE_RE = /(?:^|[\\/])src[\\/](dashboard-entry|chat-entry|main)\.[cm]?[jt]sx?$/
 function entryModuleRank(chunk) {
   const ids = []
   if (typeof chunk?.facadeModuleId === 'string') ids.push(chunk.facadeModuleId)
   if (Array.isArray(chunk?.moduleIds)) ids.push(...chunk.moduleIds.filter(id => typeof id === 'string'))
-  if (ids.some(id => /(?:^|[\\/])src[\\/]main\.[cm]?[jt]sx?$/.test(id))) return 0
-  if (ids.some(id => /(?:^|[\\/])src[\\/]chat-entry\.[cm]?[jt]sx?$/.test(id))) return 1
+  if (ids.some(id => /(?:^|[\\/])src[\\/]dashboard-entry\.[cm]?[jt]sx?$/.test(id))) return 0
+  if (ids.some(id => /(?:^|[\\/])src[\\/]main\.[cm]?[jt]sx?$/.test(id))) return 1
+  if (ids.some(id => /(?:^|[\\/])src[\\/]chat-entry\.[cm]?[jt]sx?$/.test(id))) return 2
   return null
 }
 const ASSET_TAG_REF_RE = /<(?:link|script)\b[^>]*\b(?:href|src)=["']([^"']+)["'][^>]*>/gi

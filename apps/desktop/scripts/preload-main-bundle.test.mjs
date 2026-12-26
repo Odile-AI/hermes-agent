@@ -99,6 +99,39 @@ test('selectMainPreloads preloads the workspace main (the Webapp first route), n
   })
 })
 
+test('selectMainPreloads prefers the slim dashboard entry for the Webapp first route when present', () => {
+  const bundle = {
+    'assets/index-1.js': makeChunk('assets/index-1.js', {
+      isEntry: true,
+      facadeModuleId: '/repo/apps/desktop/index.html',
+      dynamicImports: ['assets/chat-entry-1.js', 'assets/dashboard-entry-1.js', 'assets/main-1.js']
+    }),
+    'assets/dashboard-entry-1.js': makeChunk('assets/dashboard-entry-1.js', {
+      facadeModuleId: '/repo/apps/desktop/src/dashboard-entry.tsx',
+      code: 'd'.repeat(20_000),
+      imports: ['assets/dash-shared-1.js'],
+      css: ['assets/dashboard-entry-1.css']
+    }),
+    'assets/dash-shared-1.js': makeChunk('assets/dash-shared-1.js', { code: 's'.repeat(1000) }),
+    'assets/dashboard-entry-1.css': makeAsset('assets/dashboard-entry-1.css', 'body{}'),
+    'assets/main-1.js': makeChunk('assets/main-1.js', {
+      facadeModuleId: '/repo/apps/desktop/src/main.tsx',
+      code: 'm'.repeat(90_000),
+      css: ['assets/main-1.css']
+    }),
+    'assets/main-1.css': makeAsset('assets/main-1.css', 'body{}'),
+    'assets/chat-entry-1.js': makeChunk('assets/chat-entry-1.js', {
+      facadeModuleId: '/repo/apps/desktop/src/chat-entry.tsx',
+      code: 'c'.repeat(30_000)
+    })
+  }
+
+  assert.deepEqual(selectMainPreloads(bundle), {
+    js: ['assets/dashboard-entry-1.js', 'assets/dash-shared-1.js'],
+    css: ['assets/dashboard-entry-1.css']
+  })
+})
+
 test('preloadMainBundle emits matching crossorigin preload tags, skips duplicates, and no-ops without main dynamic import', () => {
   const bundle = {
     'assets/index-1.js': makeChunk('assets/index-1.js', {

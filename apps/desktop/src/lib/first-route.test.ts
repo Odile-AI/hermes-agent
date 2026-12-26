@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { APP_ROUTES } from '@/app/routes'
 
-import { CHAT_RESERVED_PATHS, isChatEntryRoute, isWebappSurface } from './first-route'
+import { CHAT_RESERVED_PATHS, isChatEntryRoute, isDashboardFirstRoute, isWebappSurface } from './first-route'
 
 describe('first-route: which renderer entry a Webapp tab boots', () => {
   it('reserves every full-page APP_ROUTES path (the chat route "/" excepted)', () => {
@@ -29,6 +29,15 @@ describe('first-route: which renderer entry a Webapp tab boots', () => {
 
     for (const hash of dashboardHashes) {
       expect(isChatEntryRoute(hash)).toBe(false)
+    }
+  })
+
+  it('sends the empty hash and the new-chat route to the slim dashboard entry', () => {
+    for (const hash of ['', '#', '#/', '#/?x=1']) {
+      expect(isDashboardFirstRoute(hash)).toBe(true)
+    }
+    for (const hash of ['#/local-abc123', '#/settings', '#/sessions', '#/settings/advanced']) {
+      expect(isDashboardFirstRoute(hash)).toBe(false)
     }
   })
 
