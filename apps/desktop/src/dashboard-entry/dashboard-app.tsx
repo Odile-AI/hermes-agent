@@ -49,7 +49,9 @@ function useMarkdownRow(): MarkdownRowComponent | 'failed' | null {
   )
   useEffect(() => {
     if (row) return
-    const notify = () => setRow(markdownRow ?? (markdownFailed ? 'failed' : null))
+    // Store the loaded component as a value: a bare setRow(Component) would
+    // let React call it as a functional updater and pass it the old state.
+    const notify = () => setRow(() => markdownRow ?? (markdownFailed ? 'failed' : null))
     markdownWaiters.add(notify)
     void ensureMarkdown()
     return () => {
