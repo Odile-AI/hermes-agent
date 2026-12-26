@@ -1,4 +1,4 @@
-import { memo, type ComponentType, type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { memo, type ComponentType, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 
 import { isChatEntryRoute, isDashboardFirstRoute } from '@/lib/first-route'
 
@@ -78,6 +78,24 @@ function sessionTitle(row: SessionRow): string {
   return preview.slice(0, 80) || 'Untitled chat'
 }
 
+/** A session row's real last-active, relative to now (BRAND.md §Voice: dates
+ * and times are the measured value, never a placeholder). */
+function relativeTime(stamp: number | undefined): string {
+  if (typeof stamp !== 'number' || !Number.isFinite(stamp) || stamp <= 0) return ''
+  const ms = stamp < 1e12 ? stamp * 1000 : stamp
+  const elapsed = Date.now() - ms
+  if (elapsed < 60_000) return 'now'
+  const minutes = Math.floor(elapsed / 60_000)
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 30) return `${days}d ago`
+  const months = Math.floor(days / 30)
+  if (months < 12) return `${months}mo ago`
+  return `${Math.floor(days / 365)}y ago`
+}
+
 async function fetchSessions(signal: AbortSignal): Promise<SessionRow[]> {
   const bootstrap = chatBootstrap()
   const headers: Record<string, string> = {}
@@ -147,6 +165,10 @@ function Composer({ busy, error }: { busy: boolean; error: null | string }) {
     if (editor.current) editor.current.innerText = ''
     setDraft('')
   }
+  const dismissError = () => {
+    clearError()
+    editor.current?.focus()
+  }
   const submit = () => {
     if (busy) return
     const text = read().trim()
@@ -164,9 +186,11 @@ function Composer({ busy, error }: { busy: boolean; error: null | string }) {
   return (
     <>
       {error ? (
-        <div className="odl-notice" id="odl-dnotice" role="alert">
-          <span className="odl-notice-text">{error}</span>
-          <button className="odl-notice-dismiss" onClick={clearError} type="button">
+        <div className="odl-notice" id="odl-dnotice">
+          <span className="odl-notice-text" role="alert">
+            {error}
+          </span>
+          <button className="odl-notice-dismiss" onClick={dismissError} type="button">
             Dismiss
           </button>
         </div>
@@ -175,11 +199,11 @@ function Composer({ busy, error }: { busy: boolean; error: null | string }) {
         <div
           ref={editor}
           aria-describedby={error ? 'odl-dnotice' : undefined}
-          aria-label="Message Odile"
+          aria-label="Ask Odile"
           aria-multiline="true"
           className="odl-dinput"
           contentEditable
-          data-placeholder="Message Odile"
+          data-placeholder="Ask Odile"
           data-slot="composer-rich-input"
           onFocus={warm}
           onInput={event => {
@@ -205,14 +229,16 @@ function Composer({ busy, error }: { busy: boolean; error: null | string }) {
   )
 }
 
+/* The global nav rail's rows, each naming a route the workspace entry
+   (src/app/routes.ts / APP_ROUTES) already serves. Chats is this page. */
 const NAV_ITEMS = [
-  { icon: 'chat', id: 'chats', label: 'Chats' },
-  { icon: 'agent', id: 'agents', label: 'Agents' },
-  { icon: 'link', id: 'connections', label: 'Connections' },
-  { icon: 'market', id: 'market', label: 'Hermes Market' },
-  { icon: 'book', id: 'library', label: 'Library' },
-  { icon: 'clock', id: 'routines', label: 'Routines' },
-  { icon: 'inbox', id: 'inbox', label: 'Inbox' }
+  { icon: 'chat', id: 'chats', label: 'Chats', path: null },
+  { icon: 'agent', id: 'agents', label: 'Agents', path: '/agents' },
+  { icon: 'link', id: 'connections', label: 'Connections', path: '/connections' },
+  { icon: 'market', id: 'market', label: 'Market', path: '/capabilities' },
+  { icon: 'book', id: 'library', label: 'Library', path: '/artifacts' },
+  { icon: 'clock', id: 'routines', label: 'Routines', path: '/cron' },
+  { icon: 'inbox', id: 'inbox', label: 'Inbox', path: '/inbox' }
 ] as const
 
 const ICON_PATHS: Record<string, string> = {
@@ -237,22 +263,28 @@ function NavIcon({ name }: { name: string }) {
 
 function SessionRowButton({ onOpen, row }: { onOpen: (row: SessionRow) => void; row: SessionRow }) {
   const title = sessionTitle(row)
+  const when = relativeTime(row.last_active)
   return (
     <div className="odl-dsession">
       <button aria-label={title} className="odl-dsession-open" onClick={() => onOpen(row)} type="button">
         <span className="odl-dsession-title">{title}</span>
       </button>
       <span aria-hidden="true" className="odl-dsession-meta">
-        Hermes · now
+        {when ? `Hermes · ${when}` : 'Hermes'}
       </span>
     </div>
   )
 }
 
+const PHONE_MEDIA = '(max-width: 860px)'
+
 export function DashboardApp() {
   const state = useChatState()
   const [sessions, setSessions] = useState<SessionRow[]>([])
   const [navOpen, setNavOpen] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const drawer = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     // The gateway carries the gateway.ready skin and the send path.
@@ -289,14 +321,70 @@ export function DashboardApp() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
+  const closeNav = useCallback((restoreFocus = false) => {
+    setNavOpen(false)
+    if (restoreFocus) menuButton.current?.focus()
+  }, [])
+
+  // The phone drawer (≤860): focus moves into the open drawer, Tab is trapped
+  // inside it, Escape closes it and focus returns to the menu button
+  // (BRAND.md §Interaction: overlays trap Tab, close on Escape, restore the
+  // opener). The drawer is not an overlay on wider screens.
+  useEffect(() => {
+    if (!navOpen) return
+    const media = typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_MEDIA) : null
+    if (media && !media.matches) return
+    closeButton.current?.focus()
+    const focusables = (): HTMLElement[] => {
+      const nodes = drawer.current?.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+      return Array.from(nodes || []).filter(node => node.getClientRects().length > 0)
+    }
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setNavOpen(false)
+        menuButton.current?.focus()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const items = focusables()
+      if (!items.length) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      const active = document.activeElement as HTMLElement | null
+      const inside = Boolean(active && drawer.current?.contains(active))
+      if (event.shiftKey) {
+        if (!inside || active === first) {
+          event.preventDefault()
+          last.focus()
+        }
+      } else if (!inside || active === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    const onMediaChange = () => {
+      if (media && !media.matches) setNavOpen(false)
+    }
+    document.addEventListener('keydown', onKey, true)
+    media?.addEventListener?.('change', onMediaChange)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      media?.removeEventListener?.('change', onMediaChange)
+    }
+  }, [navOpen])
+
   const openSessionRow = (row: SessionRow) => {
+    setNavOpen(false)
     window.location.hash = `#/${encodeURIComponent(row.id)}`
     window.location.reload()
   }
 
   const newChat = () => {
-    resetToNewChat()
     setNavOpen(false)
+    resetToNewChat()
     if (location.hash && location.hash !== '#/') {
       history.replaceState(null, '', `${location.pathname}${location.search}#/`)
     }
@@ -304,88 +392,109 @@ export function DashboardApp() {
     input?.focus()
   }
 
+  // Every nav row goes to the workspace entry's own route (src/app/routes.ts):
+  // set the hash and boot the workspace entry on it (src/entry.ts).
+  const goTo = (path: string | null) => {
+    setNavOpen(false)
+    if (!path) {
+      menuButton.current?.focus()
+      return
+    }
+    window.location.hash = `#${path}`
+    window.location.reload()
+  }
+
   const pinned = sessions.filter(row => row.pinned === true)
   const recents = sessions.filter(row => row.pinned !== true).slice(0, 8)
 
   return (
     <div className={`odl-dash${navOpen ? ' odl-nav-open' : ''}`}>
-      <aside aria-label="Hermes Agent" className="odl-dnav">
-        <div className="odl-dbrand">
-          <span aria-hidden="true" className="odl-dbrand-mark">
-            H
-          </span>
-          <span className="odl-dbrand-name">Hermes Agent</span>
-        </div>
-        <nav aria-label="Primary" className="odl-dnav-list">
-          {NAV_ITEMS.map(item => (
+      {navOpen ? <div aria-hidden="true" className="odl-dscrim" onClick={() => closeNav(true)} /> : null}
+      <div className="odl-dside" ref={drawer}>
+        <aside aria-label="Odile" className="odl-dnav">
+          <div className="odl-dbrand">
+            <span className="odl-dbrand-name">Odile</span>
             <button
-              aria-current={item.id === 'chats' ? 'page' : undefined}
-              aria-label={item.label}
-              className={`odl-dnav-item${item.id === 'chats' ? ' odl-dnav-active' : ''}`}
-              key={item.id}
-              onClick={() => setNavOpen(false)}
+              aria-label="Close sidebar"
+              className="odl-dnav-close"
+              onClick={() => closeNav(true)}
+              ref={closeButton}
               type="button"
             >
-              <NavIcon name={item.icon} />
-              <span className="odl-dnav-label">{item.label}</span>
+              <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" viewBox="0 0 20 20">
+                <path d="M5 5l10 10M15 5L5 15" />
+              </svg>
             </button>
-          ))}
-        </nav>
-        <div className="odl-dnav-foot">
-          <button aria-label="Notifications" className="odl-dnav-item" onClick={() => setNavOpen(false)} type="button">
-            <NavIcon name="bell" />
-            <span className="odl-dnav-label">Notifications</span>
-          </button>
-          <button aria-label="Settings" className="odl-dnav-item" onClick={() => setNavOpen(false)} type="button">
-            <NavIcon name="gear" />
-            <span className="odl-dnav-label">Settings</span>
-          </button>
-        </div>
-      </aside>
+          </div>
+          <nav aria-label="Primary" className="odl-dnav-list">
+            {NAV_ITEMS.map(item => (
+              <button
+                aria-current={item.id === 'chats' ? 'page' : undefined}
+                aria-label={item.label}
+                className={`odl-dnav-item${item.id === 'chats' ? ' odl-dnav-active' : ''}`}
+                key={item.id}
+                onClick={() => goTo(item.path)}
+                type="button"
+              >
+                <NavIcon name={item.icon} />
+                <span className="odl-dnav-label">{item.label}</span>
+              </button>
+            ))}
+          </nav>
+          <div className="odl-dnav-foot">
+            <button aria-label="Settings" className="odl-dnav-item" onClick={() => goTo('/settings')} type="button">
+              <NavIcon name="gear" />
+              <span className="odl-dnav-label">Settings</span>
+            </button>
+          </div>
+        </aside>
 
-      <section aria-label="Chats list" className="odl-dchats">
-        <header className="odl-dchats-head">
-          <h1 className="odl-dchats-title">Chats</h1>
-        </header>
-        <button className="odl-dnew" onClick={newChat} type="button">
-          <span aria-hidden="true" className="odl-dnew-ico">
-            +
-          </span>
-          <span className="portal-new-session-label">New chat</span>
-        </button>
-        {pinned.length > 0 ? (
+        <section aria-label="Chats list" className="odl-dchats">
+          <header className="odl-dchats-head">
+            <p className="odl-dchats-title">Chats</p>
+          </header>
+          <button className="odl-dnew" onClick={newChat} type="button">
+            <span aria-hidden="true" className="odl-dnew-ico">
+              +
+            </span>
+            <span className="portal-new-session-label">New chat</span>
+          </button>
+          {pinned.length > 0 ? (
+            <div className="odl-dsection">
+              <p className="odl-dsection-head">Pinned</p>
+              {pinned.map(row => (
+                <SessionRowButton key={row.id} onOpen={openSessionRow} row={row} />
+              ))}
+            </div>
+          ) : null}
           <div className="odl-dsection">
-            <h2 className="odl-dsection-head">Pinned</h2>
-            {pinned.map(row => (
+            <p className="odl-dsection-head">Agents</p>
+            <div className="odl-dagent-card">
+              <span aria-hidden="true" className="odl-dagent-mark">
+                H
+              </span>
+              <span className="odl-dagent-text">
+                <span className="odl-dagent-name">Hermes</span>
+                <span className="odl-dagent-count">
+                  {sessions.length} {sessions.length === 1 ? 'chat' : 'chats'}
+                </span>
+              </span>
+            </div>
+            {recents.map(row => (
               <SessionRowButton key={row.id} onOpen={openSessionRow} row={row} />
             ))}
           </div>
-        ) : null}
-        <div className="odl-dsection">
-          <h2 className="odl-dsection-head">Agents</h2>
-          <div className="odl-dagent-card">
-            <span aria-hidden="true" className="odl-dagent-mark">
-              H
-            </span>
-            <span className="odl-dagent-text">
-              <span className="odl-dagent-name">Hermes</span>
-              <span className="odl-dagent-count">
-                {sessions.length} {sessions.length === 1 ? 'chat' : 'chats'}
-              </span>
-            </span>
-          </div>
-          {recents.map(row => (
-            <SessionRowButton key={row.id} onOpen={openSessionRow} row={row} />
-          ))}
-        </div>
-      </section>
+        </section>
+      </div>
 
       <main className="odl-dmain">
         <header className="odl-dtop">
           <button
             aria-label={navOpen ? 'Close sidebar' : 'Open sidebar'}
+            aria-expanded={navOpen}
             className="odl-dmenu"
             onClick={() => setNavOpen(open => !open)}
+            ref={menuButton}
             type="button"
           >
             <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" viewBox="0 0 20 20">
@@ -396,8 +505,10 @@ export function DashboardApp() {
         <div className="odl-dscroll">
           {state.rows.length === 0 ? (
             <div className="odl-dwelcome">
-              <h1 className="odl-dwelcome-title">Welcome to Hermes Agent</h1>
-              <p className="odl-dwelcome-copy">What would you like your agent to work on?</p>
+              <h1 className="odl-dwelcome-title">Welcome to Odile</h1>
+              <p className="odl-dwelcome-copy">
+                Ask a question. Give me a task. For example, what annoyed you the most yesterday?
+              </p>
             </div>
           ) : (
             <div className="odl-dthread">

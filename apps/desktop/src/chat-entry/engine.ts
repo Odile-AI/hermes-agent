@@ -35,8 +35,12 @@ function writeHash(sessionId: string): void {
 
 export function sessionIdFromHash(hash: string): null | string {
   const raw = String(hash || '').replace(/^#/, '').split('?')[0].replace(/\/+$/, '')
-  if (!raw || raw === '/') return null
-  const first = raw.split('/')[0]
+  // `#/<id>` leaves a leading slash after the trailing one is stripped: read
+  // the first path segment without it, or every session id reads as '' and
+  // the chat entry starts a blank new chat instead of resuming the session.
+  const path = raw.replace(/^\/+/, '')
+  if (!path) return null
+  const first = path.split('/')[0]
   try {
     return decodeURIComponent(first)
   } catch {
