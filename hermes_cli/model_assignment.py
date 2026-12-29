@@ -118,7 +118,14 @@ def validated_main_model_selection(
     one, which is how ``switch_model`` binds a custom base_url/key. A rejection raises
     :class:`ModelAssignmentRejected`."""
     from hermes_cli.config import get_compatible_custom_providers
+    from hermes_cli.fixed_catalog import fixed_catalog_profile_for_config, fixed_catalog_refusal
     from hermes_cli.model_switch import switch_model
+
+    fixed_profile = fixed_catalog_profile_for_config(cfg)
+    if fixed_profile is not None:
+        refusal = fixed_catalog_refusal(fixed_profile, provider=provider, model=model)
+        if refusal is not None:
+            raise ModelAssignmentRejected(refusal)
 
     model_cfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
     is_bare_custom = provider.strip().lower() in BARE_CUSTOM_SELECTORS

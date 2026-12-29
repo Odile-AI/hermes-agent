@@ -124,7 +124,31 @@ def build_models_payload(
     cannot stall the response (GUI picker opens). ``fast_custom_probe`` overrides the
     custom-endpoint discovery budget ``for_picker`` otherwise implies (1.5s vs 5s) — ``None`` keeps
     the coupling, ``False`` retains the full 5s budget (#103843)."""
+    from hermes_cli.fixed_catalog import fixed_catalog_profile, resolved_catalog_models
     from hermes_cli.model_switch import list_authenticated_providers
+
+    # A fixed-catalog active provider closes the picker: return ONLY its row carrying its
+    # resolved model list (the catalog-eligible ids merged with its seed fallback_models; no
+    # unconfigured skeletons, no add-provider exits).
+    fixed_profile = fixed_catalog_profile(ctx.current_provider)
+    if fixed_profile is not None:
+        models = list(resolved_catalog_models(fixed_profile, refresh=refresh,
+                                              non_blocking=not refresh))
+        slug = str(fixed_profile.name or "").strip()
+        row = _row(
+            slug,
+            str(fixed_profile.display_name or slug).strip(),
+            True,
+            models=models,
+            total_models=len(models),
+            source="fixed-catalog",
+            authenticated=True,
+            fixed_catalog=True,
+        )
+        if (fixed_profile.base_url or "").strip():
+            row["api_url"] = fixed_profile.base_url.strip()
+        _apply_row_aliases([row])
+        return {"providers": [row], "model": ctx.current_model, "provider": ctx.current_provider}
 
     rows = list_authenticated_providers(
         current_provider=ctx.current_provider, current_base_url=ctx.current_base_url,
@@ -594,9 +618,16 @@ def build_aux_picker_rows(
     would have reintroduced the same gap. Routing through one function makes the correct behaviour the
     default that a new caller cannot forget:
     """
-    ctx = load_picker_context().with_overrides(
+    base_ctx = load_picker_context()
+    ctx = base_ctx.with_overrides(
         current_provider=current_provider, current_model=current_model, current_base_url=current_base_url,
     )
+    from hermes_cli.fixed_catalog import fixed_catalog_profile
+    if (fixed_catalog_profile(ctx.current_provider) is None
+            and fixed_catalog_profile(base_ctx.current_provider) is not None):
+        # A fixed-catalog main provider closes auxiliary pickers too, even when the caller passes
+        # a slot's own (other) provider as `current_provider`.
+        ctx = ctx.with_overrides(current_provider=base_ctx.current_provider)
     rows = build_models_payload(
         ctx, for_picker=True, probe_custom_providers=False, probe_current_custom_provider=True,
         max_models=max_models,

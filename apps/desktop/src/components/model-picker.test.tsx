@@ -693,6 +693,56 @@ describe('ModelPickerDialog search ranking', () => {
   })
 })
 
+describe('ModelPickerDialog fixed-catalog exits', () => {
+  const FIXED_OPTIONS: ModelOptionsResult = {
+    model: 'model-a',
+    provider: 'fixedprov',
+    providers: [
+      {
+        slug: 'fixedprov',
+        name: 'Fixed Provider',
+        models: ['model-a', 'model-b', 'model-c'],
+        is_current: true,
+        authenticated: true,
+        fixed_catalog: true
+      }
+    ]
+  }
+
+  it('hides Add provider / Add custom model and typed-id rows while models stay pickable', async () => {
+    const onSelect = vi.fn()
+    vi.mocked(requestModelOptions).mockResolvedValue(FIXED_OPTIONS)
+    renderPicker({ currentModel: 'model-a', currentProvider: 'fixedprov', onSelect })
+
+    expect(await screen.findByText('model-a')).toBeTruthy()
+    expect(screen.getByText('model-b')).toBeTruthy()
+    expect(screen.getByText('model-c')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /add provider/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /add custom model/i })).toBeNull()
+
+    fireEvent.click(screen.getByText('model-b'))
+    await waitFor(() =>
+      expect(onSelect).toHaveBeenCalledWith({ provider: 'fixedprov', model: 'model-b' })
+    )
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'typed-model-x' } })
+    expect(screen.queryByText(/as a custom model on/i)).toBeNull()
+    expect(screen.queryByText('Custom model')).toBeNull()
+  })
+
+  it('keeps the Add provider / Add custom model exits on the non-fixed path', async () => {
+    vi.mocked(requestModelOptions).mockResolvedValue(OPTIONS)
+    renderPicker()
+
+    expect(await screen.findByText('Hermes-4.5')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Add provider' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /add custom model/i })).toBeTruthy()
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'typed-model-x' } })
+    expect((await screen.findAllByText(/as a custom model on/i)).length).toBeGreaterThan(0)
+  })
+})
+
 describe('Enter with no query', () => {
   // The provider order changed (Nous first, then alphabetical); Enter must still keep the
   // current model instead of committing whichever row the new order put on top.

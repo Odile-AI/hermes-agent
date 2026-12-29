@@ -185,7 +185,9 @@ export function ModelPickerDialog({
     request,
     sessionId
   })
-  const providers = withCustomModels(rows ?? [], customModels)
+  const baseProviders = rows ?? []
+  const fixedCatalog = baseProviders.some(provider => provider.fixed_catalog === true)
+  const providers = fixedCatalog ? baseProviders : withCustomModels(baseProviders, customModels)
 
   const { model: optionsModel, provider: optionsProvider } = currentPickerSelection(
     { model: currentModel, provider: currentProvider },
@@ -258,7 +260,7 @@ export function ModelPickerDialog({
           <CommandInput
             autoFocus
             onValueChange={setSearch}
-            placeholder={slugEntry ? copy.customModelPlaceholder : copy.search}
+            placeholder={slugEntry && !fixedCatalog ? copy.customModelPlaceholder : copy.search}
             ref={searchRef}
             value={search}
           />
@@ -282,12 +284,16 @@ export function ModelPickerDialog({
         </Command>
 
         <DialogFooter className="flex-row items-center justify-end gap-2 bg-card p-3">
-          <Button className="mr-auto" onClick={enterSlug} variant="ghost">
-            {copy.addCustomModelAction}
-          </Button>
-          <Button onClick={addProvider} variant="ghost">
-            {copy.addProvider}
-          </Button>
+          {!fixedCatalog && (
+            <>
+              <Button className="mr-auto" onClick={enterSlug} variant="ghost">
+                {copy.addCustomModelAction}
+              </Button>
+              <Button onClick={addProvider} variant="ghost">
+                {copy.addProvider}
+              </Button>
+            </>
+          )}
           <Button onClick={() => onOpenChange(false)} variant="outline">
             {t.common.cancel}
           </Button>
@@ -327,6 +333,7 @@ function ModelResults({
 }): ReactElement {
   const { t } = useI18n()
   const copy = t.modelPicker
+  const fixedCatalog = providers.some(provider => provider.fixed_catalog === true)
 
   if (loading) {
     return <LoadingResults />
@@ -398,7 +405,11 @@ function ModelResults({
   // provider first, so the slug is one Enter away and remembered afterwards.
   // While the query still matches catalog rows the section stays out of the
   // way unless the user asked for it via "Add custom model…".
-  const customSlug = offerCustom || !hasMatches ? customModelCandidate(search, configured) : null
+  const customSlug = fixedCatalog
+    ? null
+    : offerCustom || !hasMatches
+      ? customModelCandidate(search, configured)
+      : null
 
   const customProviders = customSlug
     ? [...configured].sort(

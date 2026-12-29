@@ -407,6 +407,13 @@ class GatewayAgent:
         only on the user's yes to ``model_confirm_callback``: a no returns False with nothing
         written; with no prompt the refusal raises. Any refusal raises: main's callers roll their
         own fields back."""
+        from hermes_cli.fixed_catalog import active_fixed_catalog_profile, fixed_catalog_refusal
+        fixed_profile = active_fixed_catalog_profile(getattr(self, "provider", ""))
+        if fixed_profile is not None:
+            refusal = fixed_catalog_refusal(
+                fixed_profile, provider=new_provider or getattr(self, "provider", ""), model=new_model)
+            if refusal is not None:
+                raise GatewayClientError(refusal)
         if once or restore:
             # ``alias``: the ``model_aliases`` entry a ``--once`` pick resolved through (``_route_off_session``).
             self._turn_route = None if restore else self._route_off_session(new_model, new_provider, alias)

@@ -316,6 +316,10 @@ class ProviderProfile:
     # fallback_models: curated list shown in /model picker when live fetch fails.
     # Only agentic models that support tool calling should appear here.
     fallback_models: tuple = ()
+    # True declares the provider's catalog closed — the picker hides add-provider/add-custom
+    # exits and model assignment/switch refuses any other provider or model outside
+    # ``fallback_models``.
+    fixed_catalog: bool = field(default=False, kw_only=True)
     # model_aliases: short name -> id in fallback_models, for providers whose catalog is not
     # in models.dev (external processes); `/model <alias>` resolves here before core guessing.
     model_aliases: dict = field(default_factory=dict)

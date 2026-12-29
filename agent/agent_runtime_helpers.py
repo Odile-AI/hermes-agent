@@ -1909,6 +1909,13 @@ def switch_model(
     snapshot and re-raises (callers catch)."""
     old_model = agent.model
     old_provider = agent.provider
+    from hermes_cli.fixed_catalog import active_fixed_catalog_profile, fixed_catalog_refusal
+    fixed_profile = active_fixed_catalog_profile(old_provider)
+    if fixed_profile is not None:
+        refusal = fixed_catalog_refusal(
+            fixed_profile, provider=new_provider or old_provider, model=new_model)
+        if refusal is not None:
+            raise ValueError(refusal)
     # ── Reload credential pool for the new provider (issue #52727) ── Without this,
     # ``recover_with_credential_pool`` sees a ``pool.provider != agent.provider`` mismatch and
     # short-circuits, leaving the new provider with no rotation/recovery on 401/429 and burning the original

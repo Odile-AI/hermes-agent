@@ -1700,6 +1700,46 @@ def _validate_switch(st: _Switch) -> Optional[ModelSwitchResult]:
     return None
 
 
+def _precheck_fixed_catalog(st: _Switch) -> Optional[ModelSwitchResult]:
+    """Refuse an obviously disallowed explicit provider / model before route probing."""
+    from hermes_cli.fixed_catalog import (
+        active_fixed_catalog_profile, fixed_catalog_refusal, provider_matches_fixed_catalog,
+        resolved_catalog_models,
+    )
+    profile = active_fixed_catalog_profile(st.current_provider)
+    if profile is None:
+        return None
+    if st.explicit_provider and not provider_matches_fixed_catalog(profile, st.explicit_provider):
+        return st.fail(
+            fixed_catalog_refusal(profile, provider=st.explicit_provider, model=st.new_model),
+            new_model=st.new_model, target_provider=st.explicit_provider)
+    raw = str(st.new_model or "").strip()
+    allowed = resolved_catalog_models(profile)
+    alias_map = getattr(profile, "model_aliases", {}) or {}
+    alias_hits = {str(k).strip().lower() for k in alias_map} | {
+        str(v).strip().lower() for v in alias_map.values()}
+    if raw not in allowed and raw.lower() not in alias_hits:
+        return st.fail(
+            fixed_catalog_refusal(
+                profile, provider=st.explicit_provider or st.current_provider, model=raw,
+                allowed_models=allowed),
+            new_model=raw, target_provider=st.explicit_provider or st.current_provider)
+    return None
+
+
+def _guard_fixed_catalog(st: _Switch) -> Optional[ModelSwitchResult]:
+    """Refuse any provider/model outside the active fixed-catalog profile's allowlist."""
+    from hermes_cli.fixed_catalog import active_fixed_catalog_profile, fixed_catalog_refusal
+    profile = active_fixed_catalog_profile(st.current_provider)
+    if profile is None:
+        return None
+    refusal = fixed_catalog_refusal(profile, provider=st.target_provider, model=st.new_model)
+    if refusal is not None:
+        return st.fail(refusal, new_model=st.new_model, target_provider=st.target_provider,
+                       provider_label=st.provider_label)
+    return None
+
+
 def _opencode_api_mode(provider: str, model: str, api_key: str) -> str:
     # Re-derive api_mode from the effective model rather than the persisted api_mode: the opencode providers
     # serve both anthropic_messages and chat_completions models, so the previous session's mode must not
@@ -1806,8 +1846,11 @@ def switch_model(
         current_base_url=current_base_url, current_api_key=current_api_key, is_global=is_global,
         explicit_provider=explicit_provider, user_providers=user_providers, custom_providers=custom_providers,
         new_model=raw_input.strip(), target_provider=current_provider)
+    precheck = _precheck_fixed_catalog(st)
+    if precheck is not None:
+        return precheck
     route = _route_explicit_provider if explicit_provider else _route_from_model_input
-    for step in (route, _resolve_switch_credentials, _validate_switch):
+    for step in (route, _guard_fixed_catalog, _resolve_switch_credentials, _validate_switch):
         fail = step(st)
         if fail is not None:
             return fail

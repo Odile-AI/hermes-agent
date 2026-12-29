@@ -58,6 +58,45 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+describe('ModelVisibilityDialog fixed-catalog exits', () => {
+  const FIXED_OPTIONS: ModelOptionsResult = {
+    providers: [
+      {
+        authenticated: true,
+        fixed_catalog: true,
+        models: ['model-a', 'model-b', 'model-c'],
+        name: 'Fixed Provider',
+        slug: 'fixedprov'
+      }
+    ]
+  }
+
+  it('hides Add provider and custom-model rows for a fixed-catalog provider', async () => {
+    vi.mocked(requestModelOptions).mockResolvedValue(FIXED_OPTIONS)
+    renderDialog()
+
+    expect(await screen.findByRole('switch', { name: /model[- ]?a/i })).toBeTruthy()
+    expect(screen.getByRole('switch', { name: /model[- ]?b/i })).toBeTruthy()
+    expect(screen.getByRole('switch', { name: /model[- ]?c/i })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /add provider/i })).toBeNull()
+
+    fireEvent.change(screen.getByPlaceholderText('Search models'), { target: { value: 'custom-x' } })
+    expect(screen.queryByText('Add custom model')).toBeNull()
+    expect(screen.queryByRole('button', { name: /custom-x/i })).toBeNull()
+  })
+
+  it('keeps Add provider and the custom-model row on the non-fixed path', async () => {
+    renderDialog()
+
+    expect(await screen.findByRole('switch', { name: /gpt-5\.5/i })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /add provider/i })).toBeTruthy()
+
+    fireEvent.change(screen.getByPlaceholderText('Search models'), { target: { value: 'custom-x' } })
+    expect(await screen.findByText('Add custom model')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /custom-x/i }).length).toBeGreaterThan(0)
+  })
+})
+
 describe('Edit Models reset', () => {
   it('restores the default shortlist when a model is stuck hidden by the known snapshot', async () => {
     // A curation saved while the snapshot machinery was live: gpt-6 was listed

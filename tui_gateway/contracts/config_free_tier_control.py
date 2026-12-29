@@ -658,6 +658,7 @@ class ModelOptionProvider(OpenModel):
     total_models: int | None = None
     is_current: bool | None = None
     is_user_defined: bool | None = None
+    fixed_catalog: bool | None = None
     source: str | None = None
     aliases: list[str] | None = None
     api_url: str | None = None

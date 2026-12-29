@@ -876,6 +876,14 @@ def _apply_aux_assignment_sync(cfg: dict, provider: str, model: str, task: str, 
     if not isinstance(aux, dict):
         aux = {}
 
+    if task != "__reset__":
+        from hermes_cli.fixed_catalog import fixed_catalog_profile_for_config, fixed_catalog_refusal
+        fixed_profile = fixed_catalog_profile_for_config(cfg)
+        if fixed_profile is not None:
+            refusal = fixed_catalog_refusal(fixed_profile, provider=provider, model=model)
+            if refusal is not None:
+                raise HTTPException(status_code=400, detail=refusal)
+
     def _slot(slot: str) -> dict:
         slot_cfg = aux.get(slot)
         return slot_cfg if isinstance(slot_cfg, dict) else {}
@@ -1050,6 +1058,8 @@ def _denormalize_config_from_web(config: dict[str, Any]) -> dict[str, Any]:
         if has_model:
             prev_default = str(disk_model.get("default") or "").strip()
             prev_provider = str(disk_model.get("provider") or "").strip()
+            from hermes_cli.fixed_catalog import fixed_catalog_profile, fixed_catalog_refusal
+            fixed_profile = fixed_catalog_profile(prev_provider) if prev_provider else None
             if model_val != prev_default and prev_provider:
                 new_provider, resolved_model = _infer_provider_on_model_change(model_val, prev_provider)
                 if new_provider and new_provider.strip().lower() != prev_provider.lower():
@@ -1058,6 +1068,10 @@ def _denormalize_config_from_web(config: dict[str, Any]) -> dict[str, Any]:
                     result = _validated_main_model_selection(disk_cfg, norm_provider, norm_model)
                     disk_model = apply_main_model_assignment(disk_model, result)
                     model_val = result.new_model
+                if fixed_profile is not None:
+                    refusal = fixed_catalog_refusal(fixed_profile, provider=prev_provider, model=model_val)
+                    if refusal is not None:
+                        raise HTTPException(status_code=400, detail=refusal)
             disk_model["default"] = model_val
         if ctx_sent:
             if ctx_override > 0:

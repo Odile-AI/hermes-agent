@@ -880,6 +880,7 @@ export interface ModelOptionProvider {
   total_models?: number | null
   is_current?: boolean | null
   is_user_defined?: boolean | null
+  fixed_catalog?: boolean | null
   source?: string | null
   aliases?: string[] | null
   api_url?: string | null

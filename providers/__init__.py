@@ -71,6 +71,9 @@ _DISCOVERY_DONE = threading.Event()
 _DISCOVERY_DONE.set()
 _DISCOVERY_LOCK = threading.Lock()
 _DISCOVERY_WAIT_S = 30.0
+# True while a gate probe looks up an already-registered profile: a miss must not pay the
+# named-custom-provider config scan (it only asks whether a fixed profile is registered).
+_LOOKUP_NO_CONFIG_MISS: ContextVar[bool] = ContextVar("_lookup_no_config_miss", default=False)
 # .depth: home scans running on THIS thread (a plugin's import can re-enter one). Thread-local because
 # scans overlap across threads: a shared saved-and-restored flag left True by the last scan to leave.
 _SCANNING_HOME = threading.local()
@@ -280,7 +283,7 @@ def get_provider_profile(name: str) -> ProviderProfile | None:
     # ``providers:`` / ``custom_providers:`` but lack an explicit profile entry
     # also share the generic wire policy. The helper is memoized (see
     # ``_has_named_custom_provider``) so the miss path stays cheap for per-model loops.
-    if profile is None and isinstance(name, str) and not is_custom_route and not _safe_worker():
+    if profile is None and isinstance(name, str) and not is_custom_route and not _safe_worker() and not _LOOKUP_NO_CONFIG_MISS.get():
         if _has_named_custom_provider(name, home, key):
             profile = lookup("custom")
     return profile

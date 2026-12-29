@@ -27325,6 +27325,18 @@
             "default": null,
             "title": "Is User Defined"
           },
+          "fixed_catalog": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fixed Catalog"
+          },
           "source": {
             "anyOf": [
               {

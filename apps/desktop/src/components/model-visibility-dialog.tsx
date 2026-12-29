@@ -96,13 +96,14 @@ export function ModelVisibilityDialog({
     enabled: open
   })
 
+  const baseProviders = useMemo(
+    () => (modelOptions.data?.providers ?? []).filter(provider => (provider.models ?? []).length > 0),
+    [modelOptions.data]
+  )
+  const fixedCatalog = baseProviders.some(provider => provider.fixed_catalog === true)
   const providers = useMemo(
-    () =>
-      withCustomModels(
-        (modelOptions.data?.providers ?? []).filter(provider => (provider.models ?? []).length > 0),
-        customModels
-      ),
-    [modelOptions.data, customModels]
+    () => (fixedCatalog ? baseProviders : withCustomModels(baseProviders, customModels)),
+    [baseProviders, customModels, fixedCatalog]
   )
 
   useEffect(() => seedKnownModels(providers), [providers])
@@ -142,7 +143,7 @@ export function ModelVisibilityDialog({
     collapseModelFamilies(provider).some(family => matches(provider, family.id))
   )
 
-  const customSlug = hasMatches ? null : customModelCandidate(search, providers)
+  const customSlug = fixedCatalog || hasMatches ? null : customModelCandidate(search, providers)
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
@@ -249,7 +250,7 @@ export function ModelVisibilityDialog({
               )
             })
           )}
-          {customSlug && providers.length > 0 && (
+          {!fixedCatalog && customSlug && providers.length > 0 && (
             <div className="py-0.5">
               <div className="px-3 pb-0.5 pt-1 text-[0.625rem] font-semibold uppercase tracking-wider text-(--ui-text-tertiary)">
                 {copy.addCustomModel}
@@ -275,18 +276,20 @@ export function ModelVisibilityDialog({
         </div>
 
         <div className="flex items-center justify-between px-3 py-2">
-          <Button
-            className="-ml-2 text-(--ui-text-tertiary)"
-            onClick={() => {
-              onOpenChange(false)
-              onOpenProviders()
-            }}
-            size="xs"
-            type="button"
-            variant="text"
-          >
-            {copy.addProvider}
-          </Button>
+          {!fixedCatalog && (
+            <Button
+              className="-ml-2 text-(--ui-text-tertiary)"
+              onClick={() => {
+                onOpenChange(false)
+                onOpenProviders()
+              }}
+              size="xs"
+              type="button"
+              variant="text"
+            >
+              {copy.addProvider}
+            </Button>
+          )}
           {/* Only once there is something to undo, like the sidebar view reset. */}
           {stored !== null && modelOptions.isSuccess && (
             <Button className="-mr-2" onClick={() => void resetToDefaults()} size="xs" type="button" variant="text">
