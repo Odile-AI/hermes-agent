@@ -3,6 +3,8 @@
 Worker identity is supplied by the caller, not inferred from a daemon's environment.
 """
 
+from agent.turn_failure_copy import classify_turn_outcome
+
 # Provider walls a retry can outlast do not spend a Kanban task's retry budget. A 429
 # throttle is one; a billing exhaustion is not (D-944.1): ``billing`` is deliberately
 # absent here so it falls through ``turn_exit_code`` to exit 1 and the dispatcher COUNTS
@@ -32,9 +34,10 @@ def turn_exit_code(
             from hermes_cli.kanban_db import KANBAN_TERMINAL_PROVIDER_EXIT_CODE
             return KANBAN_TERMINAL_PROVIDER_EXIT_CODE
         return 1
-    if result.get("interrupted"):
+    outcome = classify_turn_outcome(result)
+    if outcome == "interrupted":
         return 130
-    if not (result.get("failed") or result.get("partial") or result.get("completed") is False):
+    if outcome == "complete":
         return 0
     if kanban_worker:
         reason = result.get("failure_reason")

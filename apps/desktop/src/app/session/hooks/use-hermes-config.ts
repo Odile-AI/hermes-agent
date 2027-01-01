@@ -11,7 +11,10 @@ import { $busyInputConfig, busyInputOwnerKey, normalizeBusyInputMode } from '@/s
 import { setDisplayTimestampsFromConfig } from '@/store/display-timestamps'
 import { $activeGatewayProfile } from '@/store/profile'
 import { localShowReasoning, setShowReasoningFromConfig } from '@/store/reasoning-disclosure'
-import { $connection } from '@/store/session'
+import {
+  $connection,
+  $defaultServiceTier
+} from '@/store/session'
 import {
   getComposerSelectionGeneration,
   getCurrentModelSource,
@@ -31,6 +34,7 @@ import {
   applyBargeInThresholdFromConfig,
   applyThinkingSoundFromConfig,
   applyVoiceEndpointFromConfig,
+  applyVoiceInputDeviceFromConfig,
   applyVoiceSilenceMsFromConfig,
   applyVoiceStopPhraseFromConfig,
   rememberVoiceMaxRecordingSeconds
@@ -119,6 +123,7 @@ export function useHermesConfig({ activeSessionIdRef }: HermesConfigOptions) {
         }
 
         setDefaultReasoningEffort(reasoning)
+        $defaultServiceTier.set(tier)
 
         const shouldSeedComposer =
           !activeSessionIdRef.current &&
@@ -174,6 +179,7 @@ export function useHermesConfig({ activeSessionIdRef }: HermesConfigOptions) {
         applyThinkingSoundFromConfig(config)
         applyVoiceSilenceMsFromConfig(config)
         applyVoiceEndpointFromConfig(config)
+        applyVoiceInputDeviceFromConfig(config)
         noteLiveGrantConfig(JSON.stringify(config.voice ?? {}))
         // Resolved server-side (mode + whether a key resolves); non-critical.
         void refreshVoiceLiveStatuses().catch(() => undefined)

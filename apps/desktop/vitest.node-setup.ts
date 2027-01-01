@@ -2,7 +2,6 @@ import { setTimeout as nodeSetTimeout } from 'node:timers'
 
 import { afterAll, afterEach, vi } from 'vitest'
 
-import { loadAllBundledLocales } from './src/i18n/catalog'
 import {
   captureBaselineNodeState,
   hasCapturedBaselineNodeState,
@@ -27,10 +26,11 @@ if (!hasCapturedBaselineNodeState()) {
 
 cleanHolder[CLEAN_FOR_NEXT_FILE_SYMBOL] = false
 
-// Production loads a bundled locale's chunk on demand, so only English is in
-// memory at boot. Tests expect every catalog present synchronously (they pass
-// `initialLocale` or iterate the whole table).
-await loadAllBundledLocales()
+// The app code-splits its non-English catalogs; suites assert translated copy synchronously (the
+// pre-lazy contract), so warm the runtime caches once per file. The lazy path has its own suite
+// (`src/i18n/lazy-catalogs.test.ts`), which imports a fresh module graph.
+const { primeBundledCopy } = await import('./src/i18n/catalogs.test-util')
+await primeBundledCopy()
 
 afterEach(() => activeReset.resetDesktopNodeTestState())
 

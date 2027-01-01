@@ -3,7 +3,6 @@ import { setTimeout as nodeSetTimeout } from 'node:timers'
 import { configure } from '@testing-library/react'
 import { afterAll, afterEach, vi } from 'vitest'
 
-import { loadAllBundledLocales } from './src/i18n/catalog'
 import { InertResizeObserver } from './src/test/jsdom'
 import {
   captureBaselineDomState,
@@ -16,11 +15,6 @@ import {
 // Geometry assertions still belong in a real browser, not this inert observer. Assigned,
 // not `vi.stubGlobal`, so a test's `vi.unstubAllGlobals()` cannot strip it.
 globalThis.ResizeObserver ??= InertResizeObserver as unknown as typeof ResizeObserver
-
-// Production loads a bundled locale's chunk on demand, so only English is in
-// memory at boot. Tests that render `initialLocale="zh"` (or iterate every
-// catalog synchronously) expect every locale present before the file runs.
-await loadAllBundledLocales()
 
 // Node 26 defines its own `localStorage` accessor on the global object, which
 // returns `undefined` unless the process was started with --localstorage-file
@@ -112,6 +106,12 @@ if (!hasCapturedBaselineDomState()) {
 }
 
 cleanHolder[CLEAN_FOR_NEXT_FILE_SYMBOL] = false
+
+// The app code-splits its non-English catalogs; suites assert translated copy synchronously (the
+// pre-lazy contract), so warm the runtime caches once per file. The lazy path has its own suite
+// (`src/i18n/lazy-catalogs.test.ts`), which imports a fresh module graph.
+const { primeBundledCopy } = await import('./src/i18n/catalogs.test-util')
+await primeBundledCopy()
 
 afterEach(() => activeReset.resetDesktopTestState())
 
